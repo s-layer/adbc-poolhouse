@@ -1,6 +1,6 @@
 [project]
 name = "adbc-poolhouse"
-version = "1.7.0"
+version = "1.8.1"
 description = "Connection pooling for ADBC drivers from typed warehouse configs"
 readme = "README.md"
 authors = [
@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "pydantic-settings>=2.0.0",
     "sqlalchemy>=2.0.0",
-    "adbc-driver-manager>=1.8.0",
+    "adbc-driver-manager>=1.13.0",
 ]
 
 [project.optional-dependencies]
@@ -21,8 +21,8 @@ quack = ["adbc-driver-quack>=0.1.0a1"]
 flightsql = ["adbc-driver-flightsql>=1.0.0"]
 bigquery = ["adbc-driver-bigquery>=1.3.0"]
 sqlite = ["adbc-driver-sqlite>=1.0.0"]
-databricks-python = ["databricks-sql-connector[pyarrow]>=4.3.0"]
-databricks-python-m2m = ["databricks-sql-connector[pyarrow]>=4.3.0", "databricks-sdk>=0.20"]
+databricks-python = ["databricks-sql-connector[kernel,pyarrow]>=4.3.0"]
+databricks-python-m2m = ["databricks-sql-connector[kernel,pyarrow]>=4.3.0", "databricks-sdk>=0.20"]
 async = ["anyio>=4.13"]
 all = [
     "adbc-poolhouse[duckdb]",
@@ -69,6 +69,7 @@ dev = [
     "aiotools>=2.2",
     "pytest-repeat",
     "pytest-timeout",
+    "hypothesis>=6.100",
 ]
 docs = [
     "mkdocs>=1.6.0",
@@ -86,10 +87,17 @@ adbc_auto_patch = [
     "adbc_poolhouse._adapters._databricks_python",
 ]
 adbc_cassette_dir = "tests/cassettes"
+# Every test gets a hard limit, not only the `concurrency_marks` ones: a hang
+# elsewhere (an unmarked test, a fixture teardown) otherwise runs until the CI
+# job's timeout cancels it, and a cancelled job keeps no log. The `thread`
+# method dumps every thread's stack before exiting, so the hang can be read.
+timeout = 300
+timeout_method = "thread"
 markers = [
     "snowflake: requires live Snowflake credentials (recording only; cassettes checked in for CI replay)",
     "databricks: requires live Databricks credentials (recording only; cassettes checked in for CI replay)",
     "databricks_python: requires live Databricks credentials via the Python connector (recording only; cassettes checked in for CI replay)",
+    "optional_deps: needs pandas, polars or the Databricks connector, which the sync-suite CI jobs do not install (they deselect it)",
 ]
 
 [tool.pyright]

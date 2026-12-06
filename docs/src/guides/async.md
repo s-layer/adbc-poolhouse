@@ -392,9 +392,8 @@ in. You can read it outside the `async with` block, the same way a
 `fetch_arrow_table` result survives check-in.
 
 [`fetch_polars`][adbc_poolhouse._async._cursor.AsyncCursor.fetch_polars] returns a
-`polars.DataFrame` on polars 1 and polars 2 alike. Under
-polars 2 the ADBC driver manager's own `fetch_polars` returns a one-column struct
-`Series` instead, so if you call the sync driver cursor directly you will see that.
+`polars.DataFrame` on polars 1 and polars 2 alike, and so does the sync driver
+cursor's own `fetch_polars`.
 
 pandas and polars are not adbc-poolhouse dependencies. You install whichever you use.
 adbc-poolhouse does not import either before the driver does: the driver imports
@@ -579,9 +578,11 @@ cancellation that arrives mid-close cannot abandon the pool or a connection in a
 unknown state, so driver resources are released even when the surrounding task is
 being torn down.
 
-Shielded is not the same as drained. `close_async_pool` disposes the connections
+Shielded is not the same as drained. `close_async_pool` closes the connections
 sitting idle in the pool and closes the ADBC source connection. It does not wait
-for connections that are still checked out, and it does not close them. It also
+for connections that are still checked out; each is closed when it is checked
+in, rather than going back into the pool, and `await pool.connect()` on the closed
+pool raises [`PoolClosedError`][adbc_poolhouse.PoolClosedError]. It also
 borrows a limiter token like any other offloaded call, so it waits for a free
 slot, but that is a wait for capacity rather than for the work in flight. Close
 the pool once the tasks using it have finished.

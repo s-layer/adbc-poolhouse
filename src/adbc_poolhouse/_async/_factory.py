@@ -171,12 +171,16 @@ def create_async_pool(
 
 async def close_async_pool(pool: AsyncPool) -> None:
     """
-    Dispose an `AsyncPool` and close its underlying ADBC source.
+    Close an `AsyncPool` for good, with its idle connections and its ADBC source.
 
     The async analog of [`close_pool`][adbc_poolhouse.close_pool]. The blocking
     teardown runs on a worker thread inside a shielded cancel scope (in
     `AsyncPool.close`), so a cancellation cannot abandon the pool mid-close and
     leak driver resources.
+
+    It follows the same rules: connections still checked out are not waited for
+    and are closed when they are checked in, and `await pool.connect()` on the
+    closed pool raises `PoolClosedError`.
 
     Args:
         pool: A pool returned by `create_async_pool`.
@@ -251,7 +255,8 @@ async def managed_async_pool(
     The async analog of [`managed_pool`][adbc_poolhouse.managed_pool]. The pool is
     created when the `async with` block is entered and closed (via
     `close_async_pool`, whose teardown is shielded from cancellation) when the
-    block exits, whether normally or by exception.
+    block exits, whether normally or by exception. An ``await pool.connect()``
+    after the block raises `PoolClosedError`.
 
     Pool-tuning arguments resolve with the same precedence as the sync entry
     points: an explicit keyword wins, otherwise the config's own field is used

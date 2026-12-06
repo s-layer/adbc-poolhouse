@@ -52,18 +52,20 @@ _WALL_CLOCK_BUDGET_S = 5.0
 # collection-level check below asserts both ids are present.
 _BACKEND_IDS = frozenset({"asyncio", "trio"})
 
-# Bound for the "worker is inside the blocked section" poll below. Each iteration
-# is a single `anyio.sleep(0)` checkpoint (no wall-clock), so this is just a
-# generous ceiling on scheduler hand-offs, not a timeout.
-_ENTRY_POLL_TRIES = 100_000
+# Bound for the "worker is inside the blocked section" poll below, in REAL seconds.
+# Each iteration is a single `anyio.sleep(0)` checkpoint, so no test clock advances;
+# only the give-up point is wall-clock. A fixed count of checkpoints could run out
+# on a loaded CI runner before the worker thread was scheduled (see
+# `tests/async/_edge_helpers.py`).
+_ENTRY_POLL_BUDGET_S = 5.0
 
 # Real wall-clock watchdog (seconds) for the re-arm self-test. The gated calls are
 # released almost immediately, so a re-arm regression that strands the
 # non-cancellable worker is broken open here instead of hanging the task group /
 # CI. It MUST be a real `time.monotonic()` watchdog on a side thread, not an
-# `anyio.fail_after`: under the trio leg's `MockClock(autojump_threshold=0)` a
-# virtual `fail_after` autojumps to its OWN deadline the instant the worker blocks
-# off-loop (all trio tasks idle) and would trip spuriously every run.
+# `anyio.fail_after`: under the trio leg's autojumping `MockClock` a
+# virtual `fail_after` autojumps to its OWN deadline once the worker has blocked
+# off-loop for 5 ms (all trio tasks idle) and would trip spuriously every run.
 _REARM_WATCHDOG_S = 5.0
 
 
@@ -78,7 +80,7 @@ def _real_clock_watchdog(stub: BlockingStubCursor, budget_s: float) -> Generator
     group exit and the post-body assertion below trips) instead of hanging CI.
     This is the real-clock watchdog the re-arm proof needs because a virtual
     `anyio.fail_after` would autojump to its own deadline under the trio
-    `MockClock` the instant the worker blocks off-loop.
+    `MockClock` 5 ms after the worker blocks off-loop.
 
     Args:
         stub: The cursor whose blocked worker must be released on a timeout.
@@ -117,7 +119,8 @@ async def _await_inside(predicate: Callable[[], bool]) -> bool:
     the test is about to assert on. Returns the final `predicate()` value so the
     caller can assert on a settled observation.
     """
-    for _ in range(_ENTRY_POLL_TRIES):
+    deadline = time.monotonic() + _ENTRY_POLL_BUDGET_S
+    while time.monotonic() < deadline:
         if predicate():
             return True
         await anyio.sleep(0)
@@ -198,7 +201,7 @@ class TestEventGating:
         `await entered.wait()` can only return once the worker is genuinely inside
         `fetch_arrow_table`. The whole body runs under a REAL-clock watchdog
         (`_real_clock_watchdog`, NOT `anyio.fail_after` -- a virtual `fail_after`
-        autojumps under the trio `MockClock` the instant the worker blocks
+        autojumps under the trio `MockClock` 5 ms after the worker blocks
         off-loop) so a re-arm regression that strands the non-cancellable worker
         is broken open and fails fast instead of hanging. Every gated call is also
         released in a `finally` -- a missed release would deadlock the group at
@@ -273,11 +276,13 @@ class TestEventGating:
 class TestVirtualClock:
     """`virtual_clock` makes anyio deadlines fire on virtual time, no wall-clock."""
 
+    # Trio only (MockClock is injected at the runner), so the asyncio leg is never
+    # generated rather than generated and skipped.
+    @pytest.mark.parametrize("anyio_backend", ["trio"], indirect=True)
     @pytest.mark.anyio
     async def test_trio_virtual_clock(self, anyio_backend_name: str) -> None:
         """Trio leg: `move_on_after(3600)` fires on VIRTUAL time, no wall-clock spent."""
-        if anyio_backend_name != "trio":
-            pytest.skip("trio-leg virtual-clock assertion (MockClock injected at runner)")
+        assert anyio_backend_name == "trio"
         # REAL wall-clock watchdog (T-23-08): a virtual 3600s deadline must fire
         # in a tiny fraction of a real second. A nested virtual fail_after would
         # autojump to ITS deadline first under MockClock, so the watchdog must be
@@ -290,11 +295,12 @@ class TestVirtualClock:
         assert scope.cancelled_caught  # the virtual 3600s deadline fired
         assert wall_elapsed < _WALL_CLOCK_BUDGET_S  # but no real time was consumed
 
+    # Asyncio only (aiotools patch_loop), so the trio leg is never generated.
+    @pytest.mark.parametrize("anyio_backend", ["asyncio"], indirect=True)
     @pytest.mark.anyio
     async def test_asyncio_virtual_clock(self, anyio_backend_name: str) -> None:
         """Asyncio leg (A1): `move_on_after(3600)` fires under aiotools `patch_loop()`."""
-        if anyio_backend_name != "asyncio":
-            pytest.skip("asyncio-leg virtual-clock assertion (aiotools patch_loop)")
+        assert anyio_backend_name == "asyncio"
         # Same real wall-clock watchdog shape; this RESOLVES open-question A1 --
         # does anyio's asyncio move_on_after/fail_after honour the aiotools
         # VirtualClock the facade installs via patch_loop()?
