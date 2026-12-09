@@ -14,7 +14,7 @@ Or with uv:
 uv add "adbc-poolhouse[duckdb]"
 ```
 
-The extra requires DuckDB 1.4.1 or later. Earlier releases ship an ADBC driver that `DuckDBConfig` cannot load.
+The extra requires DuckDB 1.5.0 or later. Releases before 1.4.1 ship an ADBC driver that `DuckDBConfig` cannot load, and the 1.4.x driver cannot cancel a running query, so the async API's cancellation fails on it.
 
 ## Connection
 
