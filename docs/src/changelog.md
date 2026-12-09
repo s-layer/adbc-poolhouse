@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- The `duckdb` extra now requires `duckdb>=1.5.0`, up from `>=1.4.1`. DuckDB 1.4.x's ADBC driver does not implement statement cancel, so cancelling an async `execute` or fetch on it raised `NotSupportedError: AdbcStatementCancel not implemented` instead of interrupting the query.
+
 ## [1.8.1] - 2026-11-20
 
 ### Changed
