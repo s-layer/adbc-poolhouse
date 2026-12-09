@@ -141,6 +141,20 @@ jobs:
           pytest tests/ --ignore=tests/async --ignore=tests/_async_harness
           -m "not snowflake and not databricks and not optional_deps"
 
+      # The sync suite above skips tests/async, and the async jobs run the locked
+      # DuckDB 2.x, whose ADBC driver runs a query during the first fetch rather than
+      # inside `execute`. So the live cancel test gets one run on DuckDB 1.x, where the
+      # cancel lands inside `execute`. Not the floor itself: DuckDB 1.4.x's driver does
+      # not implement AdbcStatementCancel (it raises NOT_IMPLEMENTED); 1.5.0 is the first
+      # 1.x that does, so this takes the newest 1.5.x.
+      - name: Run the live cancel test on DuckDB 1.x
+        run: >-
+          uv run --no-default-groups --extra duckdb --extra async
+          --with "duckdb>=1.5,<2"
+          --with pytest --with pytest-adbc-replay --with pytest-timeout
+          --with trio --with aiotools
+          pytest tests/async/test_edge_cancel_live_driver.py
+
       - name: Cache pruning
         if: always()
         run: uv cache prune --ci

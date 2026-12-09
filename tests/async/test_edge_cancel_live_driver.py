@@ -112,7 +112,9 @@ def _drive_cancelled_query(
                 # DuckDB < 2.0 runs the query inside `execute`; DuckDB 2.0's driver
                 # returns from `execute` at once and runs it during the first fetch.
                 # Fetching inside the scope keeps the cancel landing in a live C call
-                # on either version.
+                # on either version. The `quality` CI jobs run this against the locked
+                # DuckDB 2.x; the `min-duckdb` job runs it against the newest 1.x, so
+                # the cancel-inside-`execute` path stays covered.
                 await cur.execute(_LONG_QUERY)
                 await cur.fetchall()
                 outcome["returned_normally"] = True  # the query was NOT interrupted
