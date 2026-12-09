@@ -109,7 +109,14 @@ def _drive_cancelled_query(
                     tg.cancel_scope.cancel()
 
                 tg.start_soon(_settle_then_cancel)
+                # DuckDB < 2.0 runs the query inside `execute`; DuckDB 2.0's driver
+                # returns from `execute` at once and runs it during the first fetch.
+                # Fetching inside the scope keeps the cancel landing in a live C call
+                # on either version. The `quality` CI jobs run this against the locked
+                # DuckDB 2.x; the `min-duckdb` job runs it against the newest 1.x, so
+                # the cancel-inside-`execute` path stays covered.
                 await cur.execute(_LONG_QUERY)
+                await cur.fetchall()
                 outcome["returned_normally"] = True  # the query was NOT interrupted
             outcome["elapsed"] = time.monotonic() - started
             # The poison-recovery ran: the aborted connection left the pool (CANCEL-02).
@@ -131,7 +138,8 @@ def test_cancel_during_live_query_does_not_wedge_worker(backend: str, tmp_path: 
     D-25-09: a cancelled live DuckDB query unwinds instead of deadlocking forever.
 
     Drives a genuinely long-running query on a real in-process DuckDB connection,
-    cancels the surrounding scope while the worker is inside the C call, and requires
+    cancels the surrounding scope while the worker is inside the C call (`execute` on
+    DuckDB < 2.0, the first fetch on 2.0+), and requires
     the whole thing to unwind within a real-clock budget.
 
     Pre-fix, the watcher fired `adbc_cancel` and then immediately awaited `on_abort`

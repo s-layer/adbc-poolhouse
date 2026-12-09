@@ -24,12 +24,13 @@ pip install "adbc-poolhouse[databricks-python]"
 
 The kernel brings a few install constraints:
 
-- It requires `pyarrow>=23.0.1,<24`, so this extra holds PyArrow below 24 in your
-  environment. The `all` extra includes this backend, so it holds PyArrow below
-  24 too.
-- PyArrow 23 has no wheels for Python 3.15, so on 3.15 pip falls back to building
-  it from source, which needs the Arrow C++ toolchain. Use Python 3.14 or older
-  with this extra until the kernel allows a newer PyArrow.
+- Kernel 1.6.0 and newer accept PyArrow from 23.0.1 up to (not including) 27.
+  Kernel 1.5.0 and older require `pyarrow>=23.0.1,<24`, and PyArrow 23 has no
+  wheels for Python 3.15. If your environment holds an older kernel (pinned
+  directly, or through `databricks-sql-connector` 4.3 or 4.4, which pin kernel
+  0.2.x), pip builds PyArrow from source on 3.15, which needs the Arrow C++
+  toolchain. Upgrade `databricks-sql-kernel` to 1.6.0 or newer to get PyArrow
+  wheels on 3.15.
 - The kernel ships wheels for macOS, Windows (x86-64) and Linux with glibc 2.28 or
   newer (x86-64 and aarch64). It has none for musl (Alpine) or older glibc, so
   there pip has to compile it from source.
