@@ -279,7 +279,7 @@ class TestCreateAdbcConnectionFoundryNotFound:
         from adbc_poolhouse._driver_api import create_adbc_connection
 
         not_found_exc = adbc_driver_manager.Error(
-            "NOT_FOUND: no driver manifest for 'databricks'",
+            "NOT_FOUND: [Driver Manager] Could not load `databricks`: no manifest found",
             status_code=adbc_driver_manager.AdbcStatusCode.NOT_FOUND,
         )
 
@@ -296,7 +296,7 @@ class TestCreateAdbcConnectionFoundryNotFound:
         from adbc_poolhouse._driver_api import create_adbc_connection
 
         not_found_exc = adbc_driver_manager.Error(
-            "NOT_FOUND: no driver manifest for 'databricks'",
+            "NOT_FOUND: [Driver Manager] Could not load `databricks`: no manifest found",
             status_code=adbc_driver_manager.AdbcStatusCode.NOT_FOUND,
         )
 
@@ -305,3 +305,46 @@ class TestCreateAdbcConnectionFoundryNotFound:
             pytest.raises(ImportError, match=r"ADBC driver 'databricks' not found"),
         ):
             create_adbc_connection("databricks", {})
+
+    def test_real_missing_driver_raises_import_error(self) -> None:
+        """The driver manager's own load failure becomes ImportError."""
+        from adbc_poolhouse._driver_api import create_adbc_connection
+
+        with pytest.raises(ImportError, match=r"ADBC driver 'no_such_adbc_driver_xyz' not found"):
+            create_adbc_connection("no_such_adbc_driver_xyz", {})
+
+    def test_not_found_raised_by_the_driver_passes_through(self) -> None:
+        """A NOT_FOUND from the loaded driver (missing catalog etc.) is not 'driver not found'."""
+        import adbc_driver_manager
+
+        from adbc_poolhouse._driver_api import create_adbc_connection
+
+        driver_exc = adbc_driver_manager.ProgrammingError(
+            "NOT_FOUND: [Databricks] catalog 'missing' not found",
+            status_code=adbc_driver_manager.AdbcStatusCode.NOT_FOUND,
+        )
+
+        with (
+            patch("adbc_driver_manager.dbapi.connect", side_effect=driver_exc),
+            pytest.raises(adbc_driver_manager.ProgrammingError) as excinfo,
+        ):
+            create_adbc_connection("databricks", {})
+        assert excinfo.value is driver_exc
+
+    def test_not_found_in_message_without_the_status_passes_through(self) -> None:
+        """Message text alone does not make an error 'driver not found'."""
+        import adbc_driver_manager
+
+        from adbc_poolhouse._driver_api import create_adbc_connection
+
+        server_exc = adbc_driver_manager.DatabaseError(
+            "INTERNAL: server said TABLE_OR_VIEW_NOT_FOUND",
+            status_code=adbc_driver_manager.AdbcStatusCode.INTERNAL,
+        )
+
+        with (
+            patch("adbc_driver_manager.dbapi.connect", side_effect=server_exc),
+            pytest.raises(adbc_driver_manager.DatabaseError) as excinfo,
+        ):
+            create_adbc_connection("databricks", {})
+        assert excinfo.value is server_exc
