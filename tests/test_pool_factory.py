@@ -667,6 +667,22 @@ class TestRawCreatePoolErrors:
         with pytest.raises(TypeError, match="db_kwargs is required"):
             create_pool(dbapi_module="m")  # type: ignore[call-overload]
 
+    @pytest.mark.parametrize(
+        "raw_args",
+        [
+            {"driver_path": "x"},
+            {"dbapi_module": "m"},
+            {"db_kwargs": {"uri": "x"}},
+            {"entrypoint": "e"},
+        ],
+    )
+    def test_config_with_raw_driver_args_raises_type_error(
+        self, raw_args: dict[str, object]
+    ) -> None:
+        """A config plus raw driver arguments is rejected, not silently half-ignored."""
+        with pytest.raises(TypeError, match="config or raw driver arguments, not both"):
+            create_pool(DuckDBConfig(), **raw_args)  # type: ignore[call-overload]
+
 
 class TestSQLitePoolFactory:
     """Mock wiring and integration tests for SQLite via create_pool()."""
