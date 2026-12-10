@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from urllib.parse import quote
-
 from pydantic import SecretStr  # noqa: TC002
 from pydantic_settings import SettingsConfigDict
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
+from adbc_poolhouse._url import libpq_style_url
 
 
 class RedshiftConfig(BaseWarehouseConfig):
@@ -80,9 +79,8 @@ class RedshiftConfig(BaseWarehouseConfig):
 
         - **URI mode** (``uri`` set): passed directly as ``{"uri": ...}``.
         - **Decomposed mode**: builds a ``redshift://`` URI from ``host``,
-          ``port``, ``user``, ``password``, ``database``, and ``sslmode``.
-          Password is URL-encoded via `urllib.parse.quote` with
-          ``safe=""``.
+          ``port``, ``user``, ``password``, ``database``, and ``sslmode``
+          when any of them is set. Every part is percent-encoded.
 
         IAM and cluster fields (``cluster_type``, ``cluster_identifier``,
         ``workgroup_name``, ``aws_region``, ``aws_access_key_id``,
@@ -95,10 +93,19 @@ class RedshiftConfig(BaseWarehouseConfig):
         kwargs: dict[str, str] = {}
 
         # URI: explicit passthrough or build from individual fields
-        if self.uri is not None:
-            kwargs["uri"] = self.uri
-        elif any([self.host, self.user, self.password, self.database, self.sslmode]):
-            kwargs["uri"] = self._build_uri()
+        uri = self.uri
+        if uri is None:
+            uri = libpq_style_url(
+                "redshift",
+                user=self.user,
+                password=self.password.get_secret_value() if self.password is not None else None,
+                host=self.host,
+                port=self.port,
+                database=self.database,
+                sslmode=self.sslmode,
+            )
+        if uri is not None:
+            kwargs["uri"] = uri
 
         # IAM/cluster params
         if self.cluster_type is not None:
@@ -115,27 +122,3 @@ class RedshiftConfig(BaseWarehouseConfig):
             kwargs["aws_secret_access_key"] = self.aws_secret_access_key.get_secret_value()
 
         return kwargs
-
-    def _build_uri(self) -> str:
-        """Build a redshift:// URI from individual fields."""
-        uri = "redshift://"
-
-        if self.user is not None:
-            uri += quote(self.user, safe="")
-            if self.password is not None:
-                uri += ":" + quote(self.password.get_secret_value(), safe="")
-            uri += "@"
-
-        if self.host is not None:
-            uri += self.host
-
-        if self.port is not None:
-            uri += f":{self.port}"
-
-        if self.database is not None:
-            uri += f"/{self.database}"
-
-        if self.sslmode is not None:
-            uri += f"?sslmode={self.sslmode}"
-
-        return uri

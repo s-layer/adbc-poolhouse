@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - The `duckdb` extra now requires `duckdb>=1.5.0`, up from `>=1.4.1`. DuckDB 1.4.x's ADBC driver does not implement statement cancel, so cancelling an async `execute` or fetch on it raised `NotSupportedError: AdbcStatementCancel not implemented` instead of interrupting the query.
 
+### Fixed
+
+- `PostgreSQLConfig` and `RedshiftConfig` now build a connection URI when only `port` is set. They used to return no URI, so the driver connected on its default port. The database name and `sslmode` are now percent-encoded, a password given without a user is kept rather than dropped, and an IPv6 host is put in brackets. `DatabricksConfig` now percent-encodes `http_path`.
+
 ## [1.8.1] - 2026-11-20
 
 ### Changed

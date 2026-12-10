@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from typing import Self
-from urllib.parse import quote, urlencode
+from urllib.parse import quote
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import SettingsConfigDict
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
 from adbc_poolhouse._exceptions import ConfigurationError  # noqa: TC001
+from adbc_poolhouse._url import build_url
 
 
 class DatabricksConfig(BaseWarehouseConfig):
@@ -95,8 +96,8 @@ class DatabricksConfig(BaseWarehouseConfig):
           it verbatim as `{"uri": ...}`. The URI is never mutated, so any
           catalog/schema you want must already be in the DSN.
         - **Decomposed mode**: builds `databricks://token:{encoded}@{host}:443{http_path}`
-          from `host`, `http_path`, and `token`. The token is URL-encoded via
-          `urllib.parse.quote` with `safe=""`. When `catalog` or `schema_` is
+          from `host`, `http_path`, and `token`, percent-encoding the token
+          and the path. When `catalog` or `schema_` is
           set, each is appended to the DSN as a URL-encoded query parameter
           (`?catalog=...&schema=...`) so unqualified table and view names resolve
           against that default namespace. When both are unset, no query string
@@ -113,9 +114,6 @@ class DatabricksConfig(BaseWarehouseConfig):
         assert self.http_path is not None
         assert self.token is not None
 
-        encoded_token = quote(self.token.get_secret_value(), safe="")
-        uri = f"databricks://token:{encoded_token}@{self.host}:443{self.http_path}"
-
         # The Databricks Go SQL driver reads catalog/schema from the DSN query
         # string, so append them when set to honour the default namespace.
         params: dict[str, str] = {}
@@ -123,7 +121,15 @@ class DatabricksConfig(BaseWarehouseConfig):
             params["catalog"] = self.catalog
         if self.schema_ is not None:
             params["schema"] = self.schema_
-        if params:
-            uri = f"{uri}?{urlencode(params, quote_via=quote)}"
+
+        uri = build_url(
+            "databricks",
+            user="token",
+            password=self.token.get_secret_value(),
+            host=self.host,
+            port=443,
+            path=quote(self.http_path, safe="/"),
+            query=params,
+        )
 
         return {"uri": uri}
