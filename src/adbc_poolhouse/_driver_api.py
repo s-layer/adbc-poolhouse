@@ -63,13 +63,13 @@ def create_adbc_connection(
     modules (e.g. pytest-adbc-replay) intercept at the correct module.
 
     For Foundry drivers (Databricks, Redshift, Trino, MSSQL, MySQL):
-    if the driver manifest is not found, ``adbc_driver_manager`` raises an
-    ``Error`` subclass with ``status_code == AdbcStatusCode.NOT_FOUND``. This
-    is caught here and re-raised as ``ImportError`` with a human-readable
-    message pointing to https://docs.adbc-drivers.org/ (DRIV-03 locked).
+    if the driver manager cannot load the driver, it raises an ``Error``
+    subclass with ``status_code == AdbcStatusCode.NOT_FOUND``. This is caught
+    here and re-raised as ``ImportError`` with a human-readable message
+    pointing to https://docs.adbc-drivers.org/.
 
-    All other ADBC exceptions (auth failures, network errors, etc.) pass
-    through raw — wrapping is a Phase 5+ concern.
+    All other ADBC exceptions pass through raw, including a ``NOT_FOUND``
+    raised by the loaded driver itself (a missing catalog or database).
 
     Args:
         driver_path: Absolute path to the driver shared library, or a short
@@ -89,7 +89,7 @@ def create_adbc_connection(
         An open ADBC DBAPI connection.
 
     Raises:
-        ImportError: When the ADBC driver is not found (NOT_FOUND status).
+        ImportError: When the driver manager cannot load the ADBC driver.
             Message contains ``https://docs.adbc-drivers.org/``.
     """
     if dbapi_module is not None:
@@ -140,11 +140,14 @@ def create_adbc_connection(
     except adbc_driver_manager.Error as exc:  # type: ignore[attr-defined]
         # adbc_driver_manager.Error is the PEP-249 base; all status-carrying
         # exceptions (ProgrammingError, DatabaseError, etc.) inherit from it.
-        # The status_code attribute holds an AdbcStatusCode int-enum value.
-        # NOT_FOUND (3) is raised when dlopen() + manifest search both fail.
+        # A loaded driver can also report NOT_FOUND (a missing catalog or
+        # database), so only the driver manager's own load failure counts.
+        # The status code is the same for both; the manager marks its own
+        # errors with a "[Driver Manager]" prefix and sets no other field.
         if (
             getattr(exc, "status_code", None) == adbc_driver_manager.AdbcStatusCode.NOT_FOUND  # type: ignore[attr-defined]
-        ) or "NOT_FOUND" in str(exc):
+            and "[Driver Manager]" in str(exc)
+        ):
             raise ImportError(
                 f"ADBC driver '{driver_path}' not found. See: https://docs.adbc-drivers.org/"
             ) from exc
