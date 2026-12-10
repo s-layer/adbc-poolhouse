@@ -199,6 +199,33 @@ class TestPostgreSQLToAdbcKwargs:
         ).to_adbc_kwargs()
         assert result == {"uri": "postgresql://override@host/db"}
 
+    def test_port_only_builds_uri(self) -> None:
+        """A port set on its own still reaches libpq, which would otherwise use 5432."""
+        result = PostgreSQLConfig(port=5433).to_adbc_kwargs()
+        assert result == {"uri": "postgresql://:5433"}
+
+    def test_reserved_characters_in_database_and_sslmode_are_encoded(self) -> None:
+        """Database name and sslmode are percent-encoded, not spliced in raw."""
+        result = PostgreSQLConfig(
+            host="db.example.com", database="my db/x?y#z", sslmode="a&b=c"
+        ).to_adbc_kwargs()
+        assert result == {
+            "uri": "postgresql://db.example.com/my%20db%2Fx%3Fy%23z?sslmode=a%26b%3Dc"
+        }
+
+    def test_password_without_user_is_kept(self) -> None:
+        """A password given without a user is passed on, not dropped."""
+        result = PostgreSQLConfig(
+            host="db.example.com",
+            password=SecretStr("s3cret"),  # pragma: allowlist secret
+        ).to_adbc_kwargs()
+        assert result == {"uri": "postgresql://:s3cret@db.example.com"}  # pragma: allowlist secret
+
+    def test_ipv6_host_is_bracketed(self) -> None:
+        """An IPv6 literal host is wrapped in brackets so the port parses."""
+        result = PostgreSQLConfig(host="::1", port=5433).to_adbc_kwargs()
+        assert result == {"uri": "postgresql://[::1]:5433"}
+
     def test_no_pool_fields_in_output(self) -> None:
         """Pool tuning fields excluded from to_adbc_kwargs() output."""
         result = PostgreSQLConfig().to_adbc_kwargs()
@@ -375,6 +402,18 @@ class TestRedshiftToAdbcKwargs:
             user="ignored",
         ).to_adbc_kwargs()
         assert result["uri"] == "redshift://override@host/db"
+
+    def test_port_only_builds_uri(self) -> None:
+        """A port set on its own still reaches the driver."""
+        result = RedshiftConfig(port=5440).to_adbc_kwargs()
+        assert result == {"uri": "redshift://:5440"}
+
+    def test_reserved_characters_in_database_and_sslmode_are_encoded(self) -> None:
+        """Database name and sslmode are percent-encoded, not spliced in raw."""
+        result = RedshiftConfig(
+            host="rs.example.com", database="my db/x?y#z", sslmode="a&b=c"
+        ).to_adbc_kwargs()
+        assert result == {"uri": "redshift://rs.example.com/my%20db%2Fx%3Fy%23z?sslmode=a%26b%3Dc"}
 
     def test_aws_secret_access_key_extracted(self) -> None:
         """aws_secret_access_key SecretStr extracted via to_adbc_kwargs()."""
