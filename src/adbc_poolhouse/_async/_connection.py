@@ -691,9 +691,13 @@ class AsyncConnection:
         mid-check-in cannot abandon the connection in an unknown state.
         The `_in_use` guard is held across the shielded offload.
 
+        Close any reader from `fetch_record_batch` or a streaming metadata call
+        first: while one is open, `close()` raises. Leaving an `async with` block
+        on the connection checks it in regardless.
+
         Raises:
             ConnectionBusyError: If another offloaded call on this connection is
-                already in flight.
+                already in flight, or a reader on it is still open.
         """
         with self._offloading(), anyio.CancelScope(shield=True):
             await offload(self._fairy.close, limiter=self._limiter)
