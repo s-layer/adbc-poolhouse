@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
+from pydantic import ValidationError
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig, WarehouseConfig
+from tests._configs import CONFIG_CLASSES
 
 
 class TestWarehouseConfigProtocol:
@@ -57,3 +61,24 @@ class TestBaseWarehouseConfig:
     def test_abstract_methods(self) -> None:
         """BaseWarehouseConfig declares to_adbc_kwargs as abstract."""
         assert BaseWarehouseConfig.__abstractmethods__ == frozenset({"to_adbc_kwargs"})
+
+
+@pytest.mark.parametrize("config_cls", CONFIG_CLASSES, ids=lambda c: c.__name__)
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("pool_size", 0), ("pool_size", -1), ("max_overflow", -1), ("timeout", 0), ("recycle", 0)],
+)
+def test_every_config_rejects_out_of_range_pool_tuning(
+    config_cls: type[BaseWarehouseConfig], field: str, value: int
+) -> None:
+    """
+    Pool tuning is bounded on every config, not only DuckDB and SQLite.
+
+    ``pool_size=0`` would otherwise reach ``QueuePool``, which reads it as "no limit".
+    """
+    kwargs: dict[str, Any] = {field: value}
+    with pytest.raises(ValidationError) as exc_info:
+        config_cls(**kwargs)
+    errors = [e for e in exc_info.value.errors() if e["loc"] == (field,)]
+    assert errors, exc_info.value
+    assert str(value) in errors[0]["msg"]
