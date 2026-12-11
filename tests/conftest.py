@@ -16,21 +16,7 @@ import os
 
 import pytest
 
-_WAREHOUSE_ENV_PREFIXES: tuple[str, ...] = (
-    "BIGQUERY_",
-    "CLICKHOUSE_",
-    "DATABRICKS_",
-    "DUCKDB_",
-    "FLIGHTSQL_",
-    "MSSQL_",
-    "MYSQL_",
-    "POSTGRESQL_",
-    "REDSHIFT_",
-    "SNOWFLAKE_",
-    "SQLITE_",
-    "TERADATA_",
-    "TRINO_",
-)
+from tests._configs import ENV_PREFIXES
 
 
 @pytest.fixture(autouse=True)
@@ -42,7 +28,7 @@ def _clear_warehouse_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:  # pyrig
     on teardown -- no manual cleanup required.
     """
     for key in list(os.environ):
-        if key.startswith(_WAREHOUSE_ENV_PREFIXES):
+        if key.startswith(ENV_PREFIXES):
             monkeypatch.delenv(key, raising=False)
 
 
