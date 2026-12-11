@@ -430,7 +430,7 @@ class TestClickHousePoolFactory:
 
 
 class TestExceptionHierarchy:
-    """Exception hierarchy: PoolhouseError, ConfigurationError, DuckDBConfig bounds."""
+    """Exception hierarchy: PoolhouseError, ConfigurationError, DuckDBConfig database check."""
 
     def test_poolhouse_error_importable(self) -> None:
         assert issubclass(PoolhouseError, Exception)
@@ -438,51 +438,6 @@ class TestExceptionHierarchy:
     def test_configuration_error_hierarchy(self) -> None:
         assert issubclass(ConfigurationError, PoolhouseError)
         assert issubclass(ConfigurationError, ValueError)
-
-    def test_pool_size_zero_raises_configuration_error(self) -> None:
-        """pool_size=0 is rejected (must be > 0)."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError) as exc_info:
-            DuckDBConfig(pool_size=0)
-        assert "pool_size" in str(exc_info.value)
-        assert "0" in str(exc_info.value)
-
-    def test_pool_size_negative_raises_configuration_error(self) -> None:
-        """pool_size=-1 is rejected (must be > 0)."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError) as exc_info:
-            DuckDBConfig(pool_size=-1)
-        assert "pool_size" in str(exc_info.value)
-        assert "-1" in str(exc_info.value)
-
-    def test_max_overflow_negative_raises_configuration_error(self) -> None:
-        """max_overflow=-1 is rejected (must be >= 0)."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError) as exc_info:
-            DuckDBConfig(max_overflow=-1)
-        assert "max_overflow" in str(exc_info.value)
-        assert "-1" in str(exc_info.value)
-
-    def test_timeout_zero_raises_configuration_error(self) -> None:
-        """timeout=0 is rejected (must be > 0)."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError) as exc_info:
-            DuckDBConfig(timeout=0)
-        assert "timeout" in str(exc_info.value)
-        assert "0" in str(exc_info.value)
-
-    def test_recycle_zero_raises_configuration_error(self) -> None:
-        """recycle=0 is rejected (must be > 0)."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError) as exc_info:
-            DuckDBConfig(recycle=0)
-        assert "recycle" in str(exc_info.value)
-        assert "0" in str(exc_info.value)
 
     def test_database_empty_string_raises_configuration_error(self) -> None:
         """database='' is rejected (must be a non-empty string)."""

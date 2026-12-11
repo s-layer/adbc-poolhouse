@@ -13,6 +13,7 @@ All notable changes to this project will be documented in this file.
 - `PostgreSQLConfig` and `RedshiftConfig` now build a connection URI when only `port` is set. They used to return no URI, so the driver connected on its default port. The database name and `sslmode` are now percent-encoded, a password given without a user is kept rather than dropped, and an IPv6 host is put in brackets. `DatabricksConfig` now percent-encodes `http_path`.
 - Opening a connection no longer reports `ImportError: ADBC driver ... not found` when the driver loaded and then failed with `NOT_FOUND`, for example on a missing catalog or database, or when an error's message merely contained `NOT_FOUND`. Only the driver manager's own failure to load the driver becomes `ImportError`; the driver's errors pass through unchanged.
 - `create_pool`, `managed_pool`, `create_async_pool` and `managed_async_pool` now raise `TypeError` when given a config together with `driver_path`, `dbapi_module`, `db_kwargs` or `entrypoint`. Those arguments used to be ignored without a word.
+- Every config now rejects `pool_size`, `timeout` or `recycle` below 1 and a negative `max_overflow` at construction. Only `DuckDBConfig` and `SQLiteConfig` checked them before, so `SnowflakeConfig(pool_size=0)` built a pool with no size limit.
 
 ## [1.8.1] - 2026-11-20
 

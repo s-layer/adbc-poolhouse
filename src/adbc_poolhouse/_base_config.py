@@ -4,12 +4,27 @@ from __future__ import annotations
 
 import importlib.util
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Annotated, Any, Protocol, runtime_checkable
 
+from pydantic import AfterValidator, field_validator
 from pydantic_settings import BaseSettings
 
+from adbc_poolhouse._exceptions import ConfigurationError
+
 if TYPE_CHECKING:
+    from pydantic import ValidationInfo
+
     from adbc_poolhouse._backend import ConnectionBackend
+
+
+def _require_database(v: str) -> str:
+    if not v or not v.strip():
+        raise ConfigurationError(f"database must be a non-empty string, got {v!r}")
+    return v
+
+
+DatabasePath = Annotated[str, AfterValidator(_require_database)]
+"""A database file path or ``":memory:"``; empty or blank is rejected."""
 
 
 @runtime_checkable
@@ -126,6 +141,20 @@ class BaseWarehouseConfig(BaseSettings, ABC):
 
     Does not function on a standalone `QueuePool` without a SQLAlchemy dialect;
     use `recycle` for connection health."""
+
+    @field_validator("pool_size", "timeout", "recycle")
+    @classmethod
+    def _require_positive(cls, v: int, info: ValidationInfo) -> int:
+        if v <= 0:
+            raise ConfigurationError(f"{info.field_name} must be > 0, got {v}")
+        return v
+
+    @field_validator("max_overflow")
+    @classmethod
+    def _require_non_negative(cls, v: int) -> int:
+        if v < 0:
+            raise ConfigurationError(f"max_overflow must be >= 0, got {v}")
+        return v
 
     def _adbc_entrypoint(self) -> str | None:
         """
