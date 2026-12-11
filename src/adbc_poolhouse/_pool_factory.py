@@ -13,7 +13,7 @@ Three call patterns are supported:
 2. ``create_pool(driver_path=..., db_kwargs=...)`` -- native ADBC driver
 3. ``create_pool(dbapi_module=..., db_kwargs=...)`` -- Python dbapi module
 
-No module-level pool or connection objects exist here (POOL-05).
+No module-level pool or connection objects exist here.
 
 Internal helpers are prefixed with _ and not exported.
 """

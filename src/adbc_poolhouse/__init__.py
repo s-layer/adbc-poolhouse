@@ -67,9 +67,9 @@ __all__ = [
 ]
 
 # Async entry points exposed lazily (PEP 562). Importing them eagerly would pull
-# in anyio at `import adbc_poolhouse` time and break the zero-cost sync path
-# (PKG-04), so they are resolved from the `_async` subpackage only on first
-# access. If anyio is not installed, the access raises a clear ImportError
+# in anyio at `import adbc_poolhouse` time and break the zero-cost sync path,
+# so they are resolved from the `_async` subpackage only on first access. If anyio
+# is not installed, the access raises a clear ImportError
 # naming the [async] extra rather than a bare "No module named 'anyio'".
 _LAZY_ASYNC_NAMES = frozenset({"create_async_pool", "managed_async_pool", "close_async_pool"})
 

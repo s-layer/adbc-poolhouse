@@ -2,8 +2,8 @@
 Async connection pooling for ADBC drivers (the optional `[async]` surface).
 
 This package wraps the synchronous pool core in an anyio-based async API: it
-reuses the unchanged sync factory (`_create_pool_impl`), config dispatch, and the
-13-backend `WarehouseConfig` Protocol, offloading every blocking ADBC call to a
+reuses the sync factory (`_create_pool_impl`), config dispatch, and the
+`WarehouseConfig` Protocol, offloading every blocking ADBC call to a
 worker thread through the single [`offload`][adbc_poolhouse._async._offload.offload]
 chokepoint, bounded by a per-pool `anyio.CapacityLimiter`.
 

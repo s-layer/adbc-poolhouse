@@ -2,7 +2,7 @@
 ADBC driver manager facade.
 
 This module is the single location for all ``adbc_driver_manager`` type
-suppressions and for the Foundry NOT_FOUND catch-and-reraise logic (DRIV-03).
+suppressions and for the Foundry NOT_FOUND catch-and-reraise logic.
 
 All ``cast()`` calls and ``# type: ignore`` suppressions touching ADBC types
 must live here. No other module may import ``adbc_driver_manager`` directly.
@@ -38,7 +38,7 @@ def create_adbc_connection(
     Create an ADBC DBAPI connection.
 
     All ``cast()`` and ``# type: ignore`` suppressions for the ADBC driver
-    manager are concentrated in this module (DRIV-03).
+    manager are concentrated in this module.
 
     When ``dbapi_module`` is provided, the connection is created through that
     driver's own ``.dbapi.connect()`` instead of routing through
@@ -125,7 +125,7 @@ def create_adbc_connection(
         return conn  # type: ignore[return-value]
 
     try:
-        # All ADBC type suppressions are concentrated here (DRIV-03).
+        # All ADBC type suppressions are concentrated here.
         # connect() accepts (driver, uri, entrypoint, db_kwargs, conn_kwargs, autocommit).
         # We pass driver_path as driver=; using keyword form is required so that
         # pytest-adbc-replay's monkeypatched connect() (which accepts **kwargs only)

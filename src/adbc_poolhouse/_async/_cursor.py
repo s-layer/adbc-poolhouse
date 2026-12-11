@@ -11,21 +11,21 @@ owning pool's limiter. Each offloaded call brackets the work with the parent
 `_in_use` guard, so concurrent use of one cursor (or two cursors on one
 connection) from two tasks is rejected with
 [`ConnectionBusyError`][adbc_poolhouse.ConnectionBusyError] --- concurrent cursor
-use IS concurrent connection use (EDGE-15).
+use IS concurrent connection use.
 
 Two deliberate non-offloads:
 
-- **Sync properties (ACUR-07).** `description`, `rowcount`, and `arraysize` are
+- **Sync properties.** `description`, `rowcount`, and `arraysize` are
   plain `@property` reads of the underlying cursor. They touch no I/O, so they are
   NOT offloaded and NOT `async` --- a coroutine property would surface as a
-  "coroutine was never awaited" bug (Pitfall 4).
-- **Materialized Arrow (ACUR-04/EDGE-21).** `fetch_arrow_table` returns the dbapi
+  "coroutine was never awaited" bug.
+- **Materialized Arrow.** `fetch_arrow_table` returns the dbapi
   result unchanged: a fully-materialized `pyarrow.Table` that owns its own buffers.
   It is safe to read after the connection is checked in. The cursor never wraps it
   or hands back a streaming `RecordBatchReader`, which would dangle once the cursor
-  closed (Pitfall 7).
+  closed.
 
-Worker exceptions are never re-wrapped (ACUR-06/EDGE-17): the single
+Worker exceptions are never re-wrapped: the single
 [`offload`][adbc_poolhouse._async._offload.offload] chokepoint re-raises an
 `AdbcError` with its exact type and traceback, and nothing here catches it.
 """
@@ -123,7 +123,7 @@ class AsyncCursor:
         ```python
         import adbc_poolhouse
 
-        pool = await adbc_poolhouse.create_async_pool(config)
+        pool = adbc_poolhouse.create_async_pool(config)
         async with await pool.connect() as conn:
             cursor = conn.cursor()
             await cursor.execute("SELECT * FROM events WHERE day = ?", ["2026-06-27"])
@@ -211,7 +211,7 @@ class AsyncCursor:
 
         Offloads the dbapi `execute` through the pool limiter while holding the
         parent connection's `_in_use` guard, so a concurrent call on the same
-        connection is rejected with `ConnectionBusyError` (EDGE-15).
+        connection is rejected with `ConnectionBusyError`.
 
         Args:
             operation: The SQL text to execute.
@@ -220,7 +220,7 @@ class AsyncCursor:
         If the surrounding scope is cancelled or times out while the statement is
         in flight, the in-flight C call is aborted with `cursor.adbc_cancel`, the
         now-poisoned connection is invalidated (shielded), and the cancellation is
-        re-raised --- the connection never returns to the pool busy (CANCEL-01/02).
+        re-raised --- the connection never returns to the pool busy.
 
         Raises:
             ConnectionBusyError: If another offloaded call on the owning connection
@@ -233,7 +233,7 @@ class AsyncCursor:
                 operation,
                 parameters,
                 limiter=self._limiter,
-                on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                on_abort=self._owner.invalidate,  # poison recovery on a real abort
             )
 
     async def executemany(self, operation: str, seq_of_parameters: object) -> None:
@@ -250,7 +250,7 @@ class AsyncCursor:
 
         If the surrounding scope is cancelled mid-flight, the in-flight call is
         aborted with `cursor.adbc_cancel`, the poisoned connection is invalidated
-        (shielded), and the cancellation is re-raised (CANCEL-01/02).
+        (shielded), and the cancellation is re-raised.
 
         Raises:
             ConnectionBusyError: If another offloaded call on the owning connection
@@ -263,7 +263,7 @@ class AsyncCursor:
                 operation,
                 seq_of_parameters,
                 limiter=self._limiter,
-                on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                on_abort=self._owner.invalidate,  # poison recovery on a real abort
             )
 
     async def fetchone(self) -> object:
@@ -272,7 +272,7 @@ class AsyncCursor:
 
         If the surrounding scope is cancelled mid-fetch, the in-flight call is
         aborted with `cursor.adbc_cancel`, the poisoned connection is invalidated
-        (shielded), and the cancellation is re-raised (CANCEL-01/02).
+        (shielded), and the cancellation is re-raised.
 
         Returns:
             The next row (a tuple), or `None` when the result set is exhausted.
@@ -286,7 +286,7 @@ class AsyncCursor:
                 self._adbc_cancel,
                 self._cursor.fetchone,
                 limiter=self._limiter,
-                on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                on_abort=self._owner.invalidate,  # poison recovery on a real abort
             )
 
     async def fetchmany(self, size: int | None = None) -> object:
@@ -299,7 +299,7 @@ class AsyncCursor:
 
         If the surrounding scope is cancelled mid-fetch, the in-flight call is
         aborted with `cursor.adbc_cancel`, the poisoned connection is invalidated
-        (shielded), and the cancellation is re-raised (CANCEL-01/02).
+        (shielded), and the cancellation is re-raised.
 
         Returns:
             A sequence of rows (possibly empty when the result set is exhausted).
@@ -318,14 +318,14 @@ class AsyncCursor:
                     self._adbc_cancel,
                     self._cursor.fetchmany,
                     limiter=self._limiter,
-                    on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                    on_abort=self._owner.invalidate,  # poison recovery on a real abort
                 )
             return await cancellable_offload(
                 self._adbc_cancel,
                 self._cursor.fetchmany,
                 size,
                 limiter=self._limiter,
-                on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                on_abort=self._owner.invalidate,  # poison recovery on a real abort
             )
 
     async def fetchall(self) -> object:
@@ -334,7 +334,7 @@ class AsyncCursor:
 
         If the surrounding scope is cancelled mid-fetch, the in-flight call is
         aborted with `cursor.adbc_cancel`, the poisoned connection is invalidated
-        (shielded), and the cancellation is re-raised (CANCEL-01/02).
+        (shielded), and the cancellation is re-raised.
 
         Returns:
             A sequence of all remaining rows.
@@ -348,7 +348,7 @@ class AsyncCursor:
                 self._adbc_cancel,
                 self._cursor.fetchall,
                 limiter=self._limiter,
-                on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                on_abort=self._owner.invalidate,  # poison recovery on a real abort
             )
 
     async def fetch_arrow_table(self) -> pyarrow.Table:
@@ -358,13 +358,12 @@ class AsyncCursor:
         Offloads the dbapi `fetch_arrow_table` through the pool limiter and returns
         its result unchanged: a fully-materialized `pyarrow.Table` that owns its own
         buffers. The table is safe to read after the connection is checked in --- it
-        is never a streaming `RecordBatchReader` bound to the (soon-closed) cursor
-        (EDGE-21 / Pitfall 7).
+        is never a streaming `RecordBatchReader` bound to the (soon-closed) cursor.
 
         If the surrounding scope is cancelled or times out while the result is
         being materialized, the in-flight C call is aborted with
         `cursor.adbc_cancel`, the now-poisoned connection is invalidated
-        (shielded), and the cancellation is re-raised (CANCEL-01/02).
+        (shielded), and the cancellation is re-raised.
 
         Returns:
             The materialized `pyarrow.Table` for the current result set.
@@ -378,7 +377,7 @@ class AsyncCursor:
                 self._adbc_cancel,
                 self._cursor.fetch_arrow_table,
                 limiter=self._limiter,
-                on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                on_abort=self._owner.invalidate,  # poison recovery on a real abort
             )
 
     async def fetch_df(self) -> pandas.DataFrame:
@@ -388,7 +387,7 @@ class AsyncCursor:
         Offloads the driver's native `fetch_df` through the pool limiter and returns
         its result unchanged: a fully-materialized `pandas.DataFrame` that owns its
         own buffers. The frame is safe to read after the connection is checked in ---
-        it is never bound to the (soon-closed) cursor's C stream (EDGE-21 / Pitfall 7).
+        it is never bound to the (soon-closed) cursor's C stream.
 
         `pandas` is not a poolhouse dependency --- you install it yourself. poolhouse
         never imports it: the driver imports `pandas` inside the worker, so a missing
@@ -398,7 +397,7 @@ class AsyncCursor:
         If the surrounding scope is cancelled or times out while the result is
         being materialized, the in-flight C call is aborted with
         `cursor.adbc_cancel`, the now-poisoned connection is invalidated
-        (shielded), and the cancellation is re-raised (CANCEL-01/02).
+        (shielded), and the cancellation is re-raised.
 
         Returns:
             The materialized `pandas.DataFrame` for the current result set.
@@ -419,7 +418,7 @@ class AsyncCursor:
         """
         with self._owner._offloading():  # noqa: SLF001
             # `_SyncCursor.fetch_df` is typed `-> object` to keep the Protocol
-            # driver-agnostic and free of a pandas stub dependency (D-31-06); cast
+            # driver-agnostic and free of a pandas stub dependency; cast
             # back to the public return type. No runtime effect --- the driver
             # materializes and returns the pandas.DataFrame itself.
             return cast(
@@ -428,7 +427,7 @@ class AsyncCursor:
                     self._adbc_cancel,
                     self._cursor.fetch_df,
                     limiter=self._limiter,
-                    on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                    on_abort=self._owner.invalidate,  # poison recovery on a real abort
                 ),
             )
 
@@ -439,8 +438,7 @@ class AsyncCursor:
         Offloads the driver's native `fetch_polars` through the pool limiter and
         returns its result unchanged: a fully-materialized `polars.DataFrame` that
         owns its own buffers. The frame is safe to read after the connection is
-        checked in --- it is never bound to the (soon-closed) cursor's C stream
-        (EDGE-21 / Pitfall 7).
+        checked in --- it is never bound to the (soon-closed) cursor's C stream.
 
         `polars` is not a poolhouse dependency --- you install it yourself. The
         driver imports `polars` inside the worker, so a missing install surfaces
@@ -451,7 +449,7 @@ class AsyncCursor:
         If the surrounding scope is cancelled or times out while the result is
         being materialized, the in-flight C call is aborted with
         `cursor.adbc_cancel`, the now-poisoned connection is invalidated
-        (shielded), and the cancellation is re-raised (CANCEL-01/02).
+        (shielded), and the cancellation is re-raised.
 
         Returns:
             The materialized `polars.DataFrame` for the current result set.
@@ -472,7 +470,7 @@ class AsyncCursor:
         """
         with self._owner._offloading():  # noqa: SLF001
             # `_SyncCursor.fetch_polars` is typed `-> object` to keep the Protocol
-            # driver-agnostic (D-31-06); cast back to the public return type. No
+            # driver-agnostic; cast back to the public return type. No
             # runtime effect --- the driver builds the polars.DataFrame itself
             # (adbc-driver-manager >= 1.13 returns a frame under polars 2 too).
             return cast(
@@ -481,7 +479,7 @@ class AsyncCursor:
                     self._adbc_cancel,
                     self._cursor.fetch_polars,
                     limiter=self._limiter,
-                    on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                    on_abort=self._owner.invalidate,  # poison recovery on a real abort
                 ),
             )
 
@@ -500,7 +498,7 @@ class AsyncCursor:
 
         Offloads the dbapi `adbc_ingest` through the pool limiter while holding the
         parent connection's `_in_use` guard, so a concurrent call on the same
-        connection is rejected with `ConnectionBusyError` (EDGE-15). This is a
+        connection is rejected with `ConnectionBusyError`. This is a
         single whole-operation offload --- the connection checks back in the moment
         the ingest returns, unlike `fetch_record_batch`, which holds the connection
         for a reader's whole lifetime.
@@ -513,7 +511,7 @@ class AsyncCursor:
         If the surrounding scope is cancelled or times out while the ingest is in
         flight, the in-flight C call is aborted with `cursor.adbc_cancel`, the
         now-poisoned connection is invalidated (shielded), and the cancellation is
-        re-raised --- the connection never returns to the pool busy (CANCEL-01/02).
+        re-raised --- the connection never returns to the pool busy.
         Recovery restores the *connection*, not the *table*: an aborted bulk load
         can leave rows already written, and poolhouse does not roll that back. Treat
         a cancelled ingest as leaving the table in an undefined state.
@@ -569,7 +567,7 @@ class AsyncCursor:
                     temporary=temporary,
                 ),
                 limiter=self._limiter,
-                on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                on_abort=self._owner.invalidate,  # poison recovery on a real abort
             )
 
     async def adbc_prepare(self, operation: bytes | str) -> pyarrow.Schema | None:
@@ -578,7 +576,7 @@ class AsyncCursor:
 
         Offloads the dbapi `adbc_prepare` through the pool limiter while holding the
         parent connection's `_in_use` guard, so a concurrent call on the same
-        connection is rejected with `ConnectionBusyError` (EDGE-15). The query is
+        connection is rejected with `ConnectionBusyError`. The query is
         prepared but NOT executed --- no rows are read and no data is written.
 
         Returns the schema of the query's BIND PARAMETERS, or `None` when the driver
@@ -590,7 +588,7 @@ class AsyncCursor:
         flight, the in-flight C call is aborted with `cursor.adbc_cancel` and the
         cancellation is re-raised. Because a prepare writes no table data, the
         connection is NOT invalidated --- it is cancellable but non-poisoning, returning
-        clean to the pool (D-35-04). This is the deliberate difference from `execute`,
+        clean to the pool. This is the deliberate difference from `execute`,
         which invalidates on abort. The non-poisoning guarantee assumes the driver
         leaves no lingering session state after a cancelled prepare (true for DuckDB); a
         backend whose cancel aborts the surrounding transaction may need the connection
@@ -618,7 +616,7 @@ class AsyncCursor:
         """
         with self._owner._offloading():  # noqa: SLF001
             # `_SyncCursor.adbc_prepare` is typed `-> object` to keep the Protocol
-            # driver-agnostic (D-35-05); cast back to the public return type. No
+            # driver-agnostic; cast back to the public return type. No
             # runtime effect --- the driver returns the pyarrow.Schema (or None).
             return cast(
                 "pyarrow.Schema | None",
@@ -627,7 +625,7 @@ class AsyncCursor:
                     self._cursor.adbc_prepare,
                     operation,
                     limiter=self._limiter,
-                    # on_abort OMITTED (D-35-04): cancellable but non-poisoning ---
+                    # on_abort OMITTED: cancellable but non-poisoning ---
                     # a prepare writes no state, so an aborted call leaves the
                     # connection clean; do NOT invalidate (unlike execute).
                 ),
@@ -641,7 +639,7 @@ class AsyncCursor:
 
         Offloads the dbapi `adbc_execute_schema` through the pool limiter while
         holding the parent connection's `_in_use` guard, so a concurrent call on the
-        same connection is rejected with `ConnectionBusyError` (EDGE-15). The query is
+        same connection is rejected with `ConnectionBusyError`. The query is
         planned but NOT run --- no rows are fetched and no side effects occur; only the
         result-set schema is returned.
 
@@ -649,14 +647,14 @@ class AsyncCursor:
         flight, the in-flight C call is aborted with `cursor.adbc_cancel` and the
         cancellation is re-raised. Because the query never executes, the connection is
         NOT invalidated --- it is cancellable but non-poisoning, returning clean to the
-        pool (D-35-04). As with `adbc_prepare`, this assumes the driver leaves no
+        pool. As with `adbc_prepare`, this assumes the driver leaves no
         lingering session state after a cancelled call (true for DuckDB); a backend
         whose cancel aborts the surrounding transaction may need a rollback before reuse.
 
         An unsupported backend surfaces the driver's native error unchanged: poolhouse
-        does not catch, wrap, or `find_spec`-pre-check it (D-35-06). DuckDB, for
+        does not catch, wrap, or `find_spec`-pre-check it. DuckDB, for
         example, does not implement result-schema introspection and raises
-        `NotSupportedError` straight through the single offload chokepoint (EDGE-17).
+        `NotSupportedError` straight through the single offload chokepoint.
 
         Args:
             operation: The SQL text whose result schema to resolve. Passed to the
@@ -672,7 +670,7 @@ class AsyncCursor:
                 is already in flight.
             NotSupportedError: If the driver does not implement result-schema
                 introspection (e.g. DuckDB). Raised by the driver in the worker and
-                propagated unchanged through the offload chokepoint (EDGE-17).
+                propagated unchanged through the offload chokepoint.
 
         Example:
             ```python
@@ -684,7 +682,7 @@ class AsyncCursor:
         """
         with self._owner._offloading():  # noqa: SLF001
             # `_SyncCursor.adbc_execute_schema` is typed `-> object` to keep the
-            # Protocol driver-agnostic (D-35-05); cast back to the public return type.
+            # Protocol driver-agnostic; cast back to the public return type.
             # No runtime effect --- the driver returns the pyarrow.Schema itself.
             return cast(
                 "pyarrow.Schema",
@@ -694,7 +692,7 @@ class AsyncCursor:
                     operation,
                     parameters,
                     limiter=self._limiter,
-                    # on_abort OMITTED (D-35-04): cancellable but non-poisoning ---
+                    # on_abort OMITTED: cancellable but non-poisoning ---
                     # the query never executes, so an aborted call leaves the
                     # connection clean; do NOT invalidate (unlike execute).
                 ),
@@ -708,7 +706,7 @@ class AsyncCursor:
 
         Offloads the dbapi `adbc_execute_partitions` through the pool limiter while
         holding the parent connection's `_in_use` guard, so a concurrent call on the
-        same connection is rejected with `ConnectionBusyError` (EDGE-15). Unlike
+        same connection is rejected with `ConnectionBusyError`. Unlike
         `adbc_prepare` / `adbc_execute_schema`, this DOES execute the query --- it
         returns a list of opaque partition descriptors plus the result-set schema,
         each descriptor readable with `adbc_read_partition`.
@@ -716,13 +714,13 @@ class AsyncCursor:
         Partitioned execution is an ADBC extension for distributed result sets
         (Flight SQL and similar). A backend that does not implement it surfaces the
         driver's native error unchanged --- poolhouse does not catch, wrap, or
-        pre-check it (D-35-06). DuckDB, for example, raises `NotSupportedError`
-        straight through the single offload chokepoint (EDGE-17).
+        pre-check it. DuckDB, for example, raises `NotSupportedError`
+        straight through the single offload chokepoint.
 
         If the surrounding scope is cancelled or times out while the call is in
         flight, the in-flight C call is aborted with `cursor.adbc_cancel`, the
         now-poisoned connection is invalidated (shielded), and the cancellation is
-        re-raised --- the connection never returns to the pool busy (CANCEL-01/02).
+        re-raised --- the connection never returns to the pool busy.
         Because the query executes, this is poisoning on abort, exactly like
         `execute` (the deliberate difference from the non-poisoning `adbc_prepare` /
         `adbc_execute_schema`).
@@ -743,7 +741,7 @@ class AsyncCursor:
                 is already in flight.
             NotSupportedError: If the driver does not implement partitioned execution
                 (e.g. DuckDB). Raised by the driver in the worker and propagated
-                unchanged through the offload chokepoint (EDGE-17).
+                unchanged through the offload chokepoint.
 
         Example:
             ```python
@@ -757,7 +755,7 @@ class AsyncCursor:
         """
         with self._owner._offloading():  # noqa: SLF001
             # `_SyncCursor.adbc_execute_partitions` is typed `-> object` to keep the
-            # Protocol driver-agnostic (D-35-05); cast back to the public return type.
+            # Protocol driver-agnostic; cast back to the public return type.
             # No runtime effect --- the driver returns the `(partitions, schema)` tuple.
             return cast(
                 "tuple[list[bytes], pyarrow.Schema | None]",
@@ -777,7 +775,7 @@ class AsyncCursor:
 
         Offloads the dbapi `adbc_read_partition` through the pool limiter while
         holding the parent connection's `_in_use` guard, so a concurrent call on the
-        same connection is rejected with `ConnectionBusyError` (EDGE-15). The
+        same connection is rejected with `ConnectionBusyError`. The
         `partition` descriptor comes from a prior `adbc_execute_partitions`. Like
         `execute`, this sets up the cursor's result set and returns nothing --- drain
         it afterwards with the usual async accessors (`fetch_arrow_table`,
@@ -785,13 +783,13 @@ class AsyncCursor:
 
         As with `adbc_execute_partitions`, a backend that does not implement partition
         reads surfaces the driver's native error unchanged --- poolhouse does not
-        catch, wrap, or pre-check it (D-35-06). DuckDB, for example, raises
-        `NotSupportedError` straight through the single offload chokepoint (EDGE-17).
+        catch, wrap, or pre-check it. DuckDB, for example, raises
+        `NotSupportedError` straight through the single offload chokepoint.
 
         If the surrounding scope is cancelled or times out while the read is in
         flight, the in-flight C call is aborted with `cursor.adbc_cancel`, the
         now-poisoned connection is invalidated (shielded), and the cancellation is
-        re-raised --- the connection never returns to the pool busy (CANCEL-01/02).
+        re-raised --- the connection never returns to the pool busy.
 
         Args:
             partition: An opaque partition descriptor returned by
@@ -802,7 +800,7 @@ class AsyncCursor:
                 is already in flight.
             NotSupportedError: If the driver does not implement partition reads
                 (e.g. DuckDB). Raised by the driver in the worker and propagated
-                unchanged through the offload chokepoint (EDGE-17).
+                unchanged through the offload chokepoint.
 
         Example:
             ```python
@@ -826,28 +824,28 @@ class AsyncCursor:
 
         Offloads the dbapi `fetch_record_batch` through the pool limiter to create
         the sync `pyarrow.RecordBatchReader`, then wraps it in an
-        `AsyncRecordBatchReader` whose every batch pull is itself offloaded (D-29-03).
+        `AsyncRecordBatchReader` whose every batch pull is itself offloaded.
         Unlike
         `fetch_arrow_table`, the result is a live stream bound to this connection's C
         Arrow stream, so the reader locks the connection for its WHOLE lifetime: a
-        foreign op raises `ConnectionBusyError` until the reader is closed (STREAM-06),
+        foreign op raises `ConnectionBusyError` until the reader is closed,
         and a read after the reader is closed / the connection is checked in surfaces
-        the driver's native `pyarrow.lib.ArrowInvalid` (never a segfault, T-29-01).
+        the driver's native `pyarrow.lib.ArrowInvalid` (never a segfault).
 
         The `_reader_open` lifetime lock is set AFTER the `_offloading()` span exits
         (which already cleared the per-call `_in_use`) and ONLY on the success path,
         so a cancelled or failed creation leaves the connection usable rather than
-        permanently busy (Pitfall 5).
+        permanently busy.
 
         If the surrounding scope is cancelled or times out while the reader is being
         created, the in-flight C call is aborted with `cursor.adbc_cancel`, the
         now-poisoned connection is invalidated (shielded), and the cancellation is
-        re-raised --- the connection never returns to the pool busy (CANCEL-01/02).
+        re-raised --- the connection never returns to the pool busy.
 
         Returns:
             An `AsyncRecordBatchReader` streaming the current result set, threaded
             with this cursor's `adbc_cancel` so a cancelled pull aborts through the
-            cursor (the reader has no cancel of its own, Pitfall 4).
+            cursor (the reader has no cancel of its own).
 
         Raises:
             ConnectionBusyError: If another offloaded call on the owning connection
@@ -866,15 +864,15 @@ class AsyncCursor:
                 self._adbc_cancel,
                 self._cursor.fetch_record_batch,
                 limiter=self._limiter,
-                on_abort=self._owner.invalidate,  # poison recovery on a real abort (D-25-03)
+                on_abort=self._owner.invalidate,  # poison recovery on a real abort
             )
-        # Lock the connection for the reader's WHOLE lifetime (D-29-08/09). Set AFTER
+        # Lock the connection for the reader's WHOLE lifetime. Set AFTER
         # the _offloading() span exits (it already cleared _in_use) and ONLY on the
         # success path, so a cancelled/failed creation leaves _reader_open False and
-        # the connection usable (Pitfall 5).
+        # the connection usable.
         self._owner._reader_open = True  # noqa: SLF001
         # Pass this cursor's own `_adbc_cancel` as the 4th arg: a cancelled pull must
-        # abort through the cursor, since the reader has no cancel of its own (Pitfall 4).
+        # abort through the cursor, since the reader has no cancel of its own.
         return AsyncRecordBatchReader(
             sync_reader,
             self._limiter,

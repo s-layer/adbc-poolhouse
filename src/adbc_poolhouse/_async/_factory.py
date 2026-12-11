@@ -3,14 +3,13 @@ Async pool factory: `create_async_pool` / `managed_async_pool` / `close_async_po
 
 These mirror the synchronous `create_pool` / `managed_pool` / `close_pool` entry
 points exactly --- same three call patterns, same keyword defaults --- and reuse
-the unchanged sync core (`_create_pool_impl`, `close_pool`) verbatim. There is no
-per-backend code here: the factory touches only the `WarehouseConfig` Protocol and
-the sync `QueuePool`, so all 14 backends are supported by construction (CORE-04,
-D-24-04).
+the sync core (`_create_pool_impl`, `close_pool`). There is no per-backend code
+here: the factory touches only the `WarehouseConfig` Protocol and the sync
+`QueuePool`, so every backend is supported by construction.
 
 Pool construction stays synchronous --- `_create_pool_impl` does no per-call I/O,
-so `create_async_pool` need not be a coroutine. Only `connect` / `close` (and the
-per-call cursor methods in Plan 03) are offloaded to worker threads.
+so `create_async_pool` need not be a coroutine. Connection and cursor calls are
+offloaded to worker threads.
 """
 
 from __future__ import annotations
