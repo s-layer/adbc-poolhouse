@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Annotated, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Annotated, Protocol, runtime_checkable
 
 from pydantic import AfterValidator, field_validator
 from pydantic_settings import BaseSettings
@@ -233,6 +233,6 @@ class BaseWarehouseConfig(BaseSettings, ABC):
         """
         spec = importlib.util.find_spec(pkg_name)
         if spec is not None:
-            pkg: Any = __import__(pkg_name)
-            return pkg.__dict__[method_name]()
+            pkg = importlib.import_module(pkg_name)
+            return getattr(pkg, method_name)()
         return pkg_name
