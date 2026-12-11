@@ -27,7 +27,6 @@ The fixtures fall into two groups:
 from __future__ import annotations
 
 import os
-import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -91,7 +90,7 @@ def anyio_backend(request: pytest.FixtureRequest) -> object:
 
 
 @pytest.fixture
-async def duckdb_async_pool() -> AsyncIterator[AsyncPool]:
+async def duckdb_async_pool(tmp_path: Path) -> AsyncIterator[AsyncPool]:
     """
     A real-driver DuckDB `AsyncPool` on a temp file, closed on teardown.
 
@@ -104,8 +103,7 @@ async def duckdb_async_pool() -> AsyncIterator[AsyncPool]:
     Yields:
         A ready `AsyncPool` wrapping a real in-process DuckDB driver.
     """
-    tmpdir = tempfile.mkdtemp()
-    pool = create_async_pool(DuckDBConfig(database=str(Path(tmpdir) / "async_edge.db")))
+    pool = create_async_pool(DuckDBConfig(database=str(tmp_path / "async_edge.db")))
     try:
         yield pool
     finally:
@@ -113,7 +111,7 @@ async def duckdb_async_pool() -> AsyncIterator[AsyncPool]:
 
 
 @pytest.fixture
-async def sqlite_async_pool() -> AsyncIterator[AsyncPool]:
+async def sqlite_async_pool(tmp_path: Path) -> AsyncIterator[AsyncPool]:
     """
     A real-driver SQLite `AsyncPool` on a temp file, closed on teardown.
 
@@ -125,8 +123,7 @@ async def sqlite_async_pool() -> AsyncIterator[AsyncPool]:
     Yields:
         A ready `AsyncPool` wrapping a real in-process SQLite driver.
     """
-    tmpdir = tempfile.mkdtemp()
-    pool = create_async_pool(SQLiteConfig(database=str(Path(tmpdir) / "async_edge.sqlite")))
+    pool = create_async_pool(SQLiteConfig(database=str(tmp_path / "async_edge.sqlite")))
     try:
         yield pool
     finally:
