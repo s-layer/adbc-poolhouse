@@ -18,7 +18,7 @@ access.
 from __future__ import annotations
 
 import importlib.util
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -41,7 +41,9 @@ from adbc_poolhouse import (
     close_pool,
     create_pool,
 )
-from adbc_poolhouse._base_config import BaseWarehouseConfig
+
+if TYPE_CHECKING:
+    from adbc_poolhouse._base_config import BaseWarehouseConfig
 
 
 def _driver_installed(pkg_name: str) -> bool:
