@@ -16,9 +16,7 @@ A live reader locks its parent connection for the reader's WHOLE lifetime
 `async with reader:` is the canonical usage.
 
 Dual-backend via `anyio_backend`; `concurrency_marks` (loop + timeout) guard the
-hang-prone gating. Status: `fetch_record_batch` / `AsyncRecordBatchReader` / the
-`_reader_open` guard are implemented; this file is passing regression coverage of
-the contract above.
+hang-prone gating.
 """
 
 from __future__ import annotations
@@ -27,6 +25,7 @@ import importlib
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+import anyio
 import pytest
 
 from adbc_poolhouse import ConnectionBusyError
@@ -36,8 +35,11 @@ if TYPE_CHECKING:
     from adbc_poolhouse._async._pool import AsyncPool
     from tests._async_harness.stubs import BlockingStubConnection
 
+_helpers = importlib.import_module("tests.async._edge_helpers")
+await_inside = _helpers.await_inside
+real_clock_watchdog = _helpers.real_clock_watchdog
 # Repeat (env-controlled) + timeout: codify the "0-hang" loop gate (see _edge_helpers).
-pytestmark = importlib.import_module("tests.async._edge_helpers").concurrency_marks
+pytestmark = _helpers.concurrency_marks
 
 # The factory the `make_stub_async_connection` conftest fixture hands back.
 _StubFactory = Callable[[], "tuple[AsyncConnection, BlockingStubConnection]"]
@@ -142,3 +144,45 @@ class TestStream06OwnPullsExempt:
             await cur.execute("SELECT 7 AS n")  # accepted
             tbl = await cur.fetch_arrow_table()
             assert tbl.column("n")[0].as_py() == 7
+
+
+class TestStream06ConcurrentPullsRejected:
+    """The reader's own-pull exemption never lets two pulls run at once."""
+
+    @pytest.mark.anyio
+    async def test_second_pull_while_one_in_flight_raises_busy(
+        self,
+        make_stub_async_connection: _StubFactory,
+        anyio_backend_name: str,
+    ) -> None:
+        """
+        A second pull on the same reader, while the first is blocked, raises busy.
+
+        Own pulls skip only the reader-lifetime tier; the per-call tier still
+        applies, so a second task pulling from the reader mid-pull is rejected
+        rather than putting two threads on one connection.
+        """
+        del anyio_backend_name
+        async_conn, stub_conn = make_stub_async_connection()
+        cur = async_conn.cursor()
+        # A pending batch makes the first pull block on the stub reader's gate.
+        stub_conn.cursors[-1].record_batch_batches = [object()]
+        with real_clock_watchdog(stub_conn.cursors) as tripped:
+            reader = await cur.fetch_record_batch()
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(reader.__anext__)
+                try:
+                    await await_inside(lambda: _read_calls(reader) >= 1)
+                    with pytest.raises(ConnectionBusyError):
+                        await reader.__anext__()
+                finally:
+                    for c in stub_conn.cursors:
+                        c.release()
+            await reader.close()
+        assert tripped[0] is False
+        assert _read_calls(reader) == 1  # the rejected pull never reached the driver
+
+
+def _read_calls(reader: object) -> int:
+    """How many pulls reached the reader's stub."""
+    return int(getattr(getattr(reader, "_reader", None), "read_call_count", 0))
