@@ -46,6 +46,9 @@ if TYPE_CHECKING:
     from adbc_poolhouse._base_config import BaseWarehouseConfig
 
 
+_DATABRICKS_URI = "databricks://token:token@host:443/sql/1.0/warehouses/abc"  # pragma: allowlist secret  # noqa: E501
+
+
 def _driver_installed(pkg_name: str) -> bool:
     """Check if a PyPI driver package is installed."""
     return importlib.util.find_spec(pkg_name) is not None
@@ -90,7 +93,7 @@ def _assert_manager_fallback(config: BaseWarehouseConfig) -> None:
                 token=SecretStr("token"),  # pragma: allowlist secret
             ),
             "databricks",
-            {"uri": "databricks://token:token@host:443/sql/1.0/warehouses/abc"},
+            {"uri": _DATABRICKS_URI},
         ),
         (RedshiftConfig(), "redshift", {}),
         (TrinoConfig(), "trino", {"ssl": "true", "ssl_verify": "true"}),
