@@ -80,7 +80,9 @@ class RedshiftConfig(BaseWarehouseConfig):
         - **URI mode** (``uri`` set): passed directly as ``{"uri": ...}``.
         - **Decomposed mode**: builds a ``redshift://`` URI from ``host``,
           ``port``, ``user``, ``password``, ``database``, and ``sslmode``
-          when any of them is set. Every part is percent-encoded.
+          when any of them is set, except a ``port`` alone when
+          ``cluster_identifier`` or ``workgroup_name`` names the endpoint.
+          Every part is percent-encoded.
 
         IAM and cluster fields (``cluster_type``, ``cluster_identifier``,
         ``workgroup_name``, ``aws_region``, ``aws_access_key_id``,
@@ -94,7 +96,11 @@ class RedshiftConfig(BaseWarehouseConfig):
 
         # URI: explicit passthrough or build from individual fields
         uri = self.uri
-        if uri is None:
+        # A port on its own makes no URI when the cluster fields name the
+        # endpoint: an empty-host URI could stop the driver's cluster lookup.
+        cluster_endpoint = self.cluster_identifier is not None or self.workgroup_name is not None
+        port_alone = not any((self.user, self.password, self.host, self.database, self.sslmode))
+        if uri is None and not (cluster_endpoint and port_alone):
             uri = libpq_style_url(
                 "redshift",
                 user=self.user,

@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import adbc_poolhouse
+# Importing a submodule imports the package first, and the package imports every
+# config module, which registers the subclasses.
 from adbc_poolhouse._base_config import BaseWarehouseConfig
-
-# Importing the package imports every config module, which registers the subclasses.
-_ = adbc_poolhouse
 
 
 def _walk(cls: type[BaseWarehouseConfig]) -> list[type[BaseWarehouseConfig]]:

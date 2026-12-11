@@ -133,7 +133,7 @@ One failure mode raises nothing at all. Pooled ADBC connections are not in autoc
 
 For custom ADBC drivers or cases where a built-in config class does not exist, `create_pool` and `managed_pool` accept raw ADBC driver arguments directly.
 
-Two raw paths are supported. Use one or the other, not both:
+Two raw paths are supported. Use one or the other, not both. The raw arguments also replace a config: passing a config together with `driver_path`, `dbapi_module`, `db_kwargs` or `entrypoint` raises `TypeError`.
 
 === "Native ADBC driver"
 

@@ -127,9 +127,10 @@ class AsyncRecordBatchReader:
     """
     Async wrapper over a sync `pyarrow.RecordBatchReader`.
 
-    Created by
+    Returned by
     [`AsyncCursor.fetch_record_batch`][adbc_poolhouse._async._cursor.AsyncCursor.fetch_record_batch]
-    and reached only through `await cursor.fetch_record_batch()`. Holds the sync
+    and by the async connection's `adbc_get_objects`, `adbc_get_statistics` and
+    `adbc_get_statistic_names`. Holds the sync
     reader by composition (never subclasses it) and offloads each batch pull
     and the final close through the owning pool's limiter, so no blocking Arrow C
     call ever runs on the event loop.

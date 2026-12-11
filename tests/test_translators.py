@@ -8,7 +8,9 @@ Config models are pure data objects -- no mocking needed, no ADBC driver install
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+import pytest
 from pydantic import SecretStr
 
 from adbc_poolhouse import ClickHouseConfig
@@ -23,6 +25,9 @@ from adbc_poolhouse._redshift_config import RedshiftConfig
 from adbc_poolhouse._snowflake_config import SnowflakeConfig
 from adbc_poolhouse._sqlite_config import SQLiteConfig
 from adbc_poolhouse._trino_config import TrinoConfig
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class TestDuckDBToAdbcKwargs:
@@ -203,6 +208,30 @@ class TestPostgreSQLToAdbcKwargs:
         result = PostgreSQLConfig(host="::1", port=5433).to_adbc_kwargs()
         assert result == {"uri": "postgresql://[::1]:5433"}
 
+    @pytest.mark.parametrize(
+        ("host", "expected"),
+        [
+            ("db.example.com:5432", "postgresql://db.example.com:5432/d"),
+            ("h1:5432,h2:5433", "postgresql://h1:5432,h2:5433/d"),
+            ("[::1]", "postgresql://[::1]/d"),
+        ],
+    )
+    def test_host_with_colon_that_is_not_ipv6_goes_in_as_given(
+        self, host: str, expected: str
+    ) -> None:
+        """Only a bare IPv6 address is bracketed; host:port and libpq multi-host lists are not."""
+        result = PostgreSQLConfig(host=host, database="d").to_adbc_kwargs()
+        assert result == {"uri": expected}
+
+    def test_empty_sslmode_alone_builds_no_uri(self) -> None:
+        """An empty sslmode counts as unset, so libpq still falls back to the PG* variables."""
+        assert PostgreSQLConfig(sslmode="").to_adbc_kwargs() == {}
+
+    def test_empty_sslmode_adds_no_query(self) -> None:
+        """An empty sslmode is left out of the URI, since libpq rejects ``sslmode=``."""
+        result = PostgreSQLConfig(host="db.example.com", sslmode="").to_adbc_kwargs()
+        assert result == {"uri": "postgresql://db.example.com"}
+
 
 class TestFlightSQLToAdbcKwargs:
     """Unit tests for FlightSQLConfig.to_adbc_kwargs() method."""
@@ -363,6 +392,34 @@ class TestRedshiftToAdbcKwargs:
         """A port set on its own still reaches the driver."""
         result = RedshiftConfig(port=5440).to_adbc_kwargs()
         assert result == {"uri": "redshift://:5440"}
+
+    @pytest.mark.parametrize(
+        "make_config",
+        [
+            lambda: RedshiftConfig(
+                port=5439,
+                aws_region="us-east-1",
+                cluster_identifier="c",
+                cluster_type="redshift-iam",
+            ),
+            lambda: RedshiftConfig(port=5439, aws_region="us-east-1", workgroup_name="wg"),
+        ],
+        ids=["cluster_identifier", "workgroup_name"],
+    )
+    def test_port_alone_with_cluster_endpoint_builds_no_uri(
+        self, make_config: Callable[[], RedshiftConfig]
+    ) -> None:
+        """With the endpoint named by cluster fields, a port alone adds no empty-host URI."""
+        result = make_config().to_adbc_kwargs()
+        assert "uri" not in result
+        assert result["aws_region"] == "us-east-1"
+
+    def test_host_with_cluster_endpoint_still_builds_uri(self) -> None:
+        """A host given alongside cluster fields still goes in the URI, as before."""
+        result = RedshiftConfig(
+            host="rs.example.com", port=5439, cluster_identifier="c"
+        ).to_adbc_kwargs()
+        assert result["uri"] == "redshift://rs.example.com:5439"
 
     def test_reserved_characters_in_database_and_sslmode_are_encoded(self) -> None:
         """Database name and sslmode are percent-encoded, not spliced in raw."""

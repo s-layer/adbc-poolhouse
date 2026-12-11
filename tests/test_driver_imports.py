@@ -43,6 +43,8 @@ from adbc_poolhouse import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from adbc_poolhouse._base_config import BaseWarehouseConfig
 
 
@@ -84,10 +86,10 @@ def _assert_manager_fallback(config: BaseWarehouseConfig) -> None:
 
 
 @pytest.mark.parametrize(
-    ("config", "driver", "db_kwargs"),
+    ("make_config", "driver", "db_kwargs"),
     [
         (
-            DatabricksConfig(
+            lambda: DatabricksConfig(
                 host="host",
                 http_path="/sql/1.0/warehouses/abc",
                 token=SecretStr("token"),  # pragma: allowlist secret
@@ -95,16 +97,16 @@ def _assert_manager_fallback(config: BaseWarehouseConfig) -> None:
             "databricks",
             {"uri": _DATABRICKS_URI},
         ),
-        (RedshiftConfig(), "redshift", {}),
-        (TrinoConfig(), "trino", {"ssl": "true", "ssl_verify": "true"}),
-        (MSSQLConfig(), "mssql", {"trustServerCertificate": "false"}),
+        (lambda: RedshiftConfig(), "redshift", {}),
+        (lambda: TrinoConfig(), "trino", {"ssl": "true", "ssl_verify": "true"}),
+        (lambda: MSSQLConfig(), "mssql", {"trustServerCertificate": "false"}),
         (
-            MySQLConfig(host="localhost", user="root", database="demo"),
+            lambda: MySQLConfig(host="localhost", user="root", database="demo"),
             "mysql",
             {"uri": "root@tcp(localhost:3306)/demo"},
         ),
         (
-            ClickHouseConfig(host="localhost", username="default"),
+            lambda: ClickHouseConfig(host="localhost", username="default"),
             "clickhouse",
             {"username": "default", "host": "localhost", "port": "8123"},
         ),
@@ -112,10 +114,16 @@ def _assert_manager_fallback(config: BaseWarehouseConfig) -> None:
     ids=["databricks", "redshift", "trino", "mssql", "mysql", "clickhouse"],
 )
 def test_foundry_driver_wiring(
-    config: BaseWarehouseConfig, driver: str, db_kwargs: dict[str, str]
+    make_config: Callable[[], BaseWarehouseConfig], driver: str, db_kwargs: dict[str, str]
 ) -> None:
-    """Foundry drivers load by short name through the driver manager, no entrypoint."""
-    _assert_manager_call(config, driver=driver, entrypoint=None, db_kwargs=db_kwargs)
+    """
+    Foundry drivers load by short name through the driver manager, no entrypoint.
+
+    Each config is built in the test, after the autouse fixture has cleared the
+    warehouse env vars, not at collection, where a set ``REDSHIFT_HOST`` or the
+    like would leak into the exact ``db_kwargs``.
+    """
+    _assert_manager_call(make_config(), driver=driver, entrypoint=None, db_kwargs=db_kwargs)
 
 
 def test_duckdb_wiring() -> None:
@@ -201,7 +209,7 @@ class TestBigQueryImports:
             close_pool(create_pool(config))
 
         assert calls == [{"db_kwargs": config.to_adbc_kwargs(), "conn_kwargs": None}]
-        assert calls[0]["db_kwargs"] != {}
+        assert calls[0]["db_kwargs"] == {"adbc.bigquery.sql.project_id": "proj"}
 
 
 class TestQuackImports:
