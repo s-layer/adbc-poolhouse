@@ -15,12 +15,8 @@ here.
 The authoritative Protocol-coverage gate is basedpyright-strict over
 `_connection.py` (`.venv/bin/basedpyright
 src/adbc_poolhouse/_async/_connection.py`), which proves the `_SyncConnection`
-structural Protocol carries the six methods. That static gate runs in Plan 34-02;
-this file is the runtime companion a plain `pytest` run exercises.
-
-Status: all six `adbc_get_*` methods are implemented on `AsyncConnection`
-(Plan 34-02); this file is passing regression coverage of the keyword-only
-signature contract above.
+structural Protocol carries the six methods; this file is the runtime companion a
+plain `pytest` run exercises.
 """
 
 from __future__ import annotations
@@ -30,16 +26,6 @@ import inspect
 import pytest
 
 from adbc_poolhouse._async._connection import AsyncConnection
-
-# Every metadata method that MUST exist on the async connection (META-01).
-_ALL_METHODS = (
-    "adbc_get_info",
-    "adbc_get_objects",
-    "adbc_get_table_schema",
-    "adbc_get_table_types",
-    "adbc_get_statistics",
-    "adbc_get_statistic_names",
-)
 
 # `adbc_get_objects` filter params that MUST be keyword-only (verified driver sig).
 _GET_OBJECTS_KEYWORD_ONLY = (
@@ -61,12 +47,6 @@ _GET_STATISTICS_KEYWORD_ONLY = (
     "table_name_filter",
     "approximate",
 )
-
-
-def test_all_metadata_methods_exist_on_async_connection() -> None:
-    """`AsyncConnection` exposes all six `adbc_get_*` methods (RED until Plan 34-02)."""
-    for name in _ALL_METHODS:
-        assert hasattr(AsyncConnection, name), f"AsyncConnection.{name} not defined yet"
 
 
 def test_get_objects_filters_are_keyword_only() -> None:

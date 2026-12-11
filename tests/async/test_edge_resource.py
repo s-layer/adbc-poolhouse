@@ -19,6 +19,8 @@ import pyarrow
 import pytest
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from adbc_poolhouse._async._pool import AsyncPool
 
 # Repeat (env-controlled) + timeout: codify the "0-hang" loop gate (see _edge_helpers).
@@ -56,15 +58,12 @@ class TestEdge21ArrowLifetime:
             assert tbl.column("label")[0].as_py() == f"row-{i}"
 
     @pytest.mark.anyio
-    async def test_table_survives_pool_close(self, anyio_backend_name: str) -> None:
+    async def test_table_survives_pool_close(self, anyio_backend_name: str, tmp_path: Path) -> None:
         """A table read after the WHOLE pool is closed still has intact values."""
         del anyio_backend_name
-        import tempfile
-        from pathlib import Path
-
         from adbc_poolhouse import DuckDBConfig, close_async_pool, create_async_pool
 
-        db = str(Path(tempfile.mkdtemp()) / "lifetime.db")
+        db = str(tmp_path / "lifetime.db")
         pool = create_async_pool(DuckDBConfig(database=db))
         async with await pool.connect() as conn:
             cur = conn.cursor()

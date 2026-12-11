@@ -53,6 +53,8 @@ All config classes inherit pool tuning fields from [`BaseWarehouseConfig`][adbc_
 | `recycle` | `3600` | Seconds before a connection is closed and replaced |
 | `pre_ping` | `False` | Ping connections before checkout. Setting `pre_ping=True` raises `NotImplementedError` on the first re-checkout of a pooled connection; leave it `False` and use `recycle` for connection health. |
 
+Every config rejects a `pool_size`, `timeout` or `recycle` below 1 and a negative `max_overflow` when you construct it.
+
 This table is the reference copy. The [pool lifecycle](pool-lifecycle.md#tuning-the-pool) and [custom backends](custom-backends.md#pool-tuning) guides point back here rather than repeating it.
 
 [`create_pool`][adbc_poolhouse.create_pool] reads these fields off the config, so setting them on the config (or via its environment prefix) tunes the pool. A tuning keyword passed directly to `create_pool` overrides the config's field. To override pool size via environment variable:
@@ -131,7 +133,7 @@ One failure mode raises nothing at all. Pooled ADBC connections are not in autoc
 
 For custom ADBC drivers or cases where a built-in config class does not exist, `create_pool` and `managed_pool` accept raw ADBC driver arguments directly.
 
-Two raw paths are supported. Use one or the other, not both:
+Two raw paths are supported. Use one or the other, not both. The raw arguments also replace a config: passing a config together with `driver_path`, `dbapi_module`, `db_kwargs` or `entrypoint` raises `TypeError`.
 
 === "Native ADBC driver"
 

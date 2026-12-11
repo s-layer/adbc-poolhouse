@@ -21,10 +21,6 @@ Harness discipline (event-gated, no sleeps): `await_inside` waits until the work
 provably inside the blocked call before releasing it; `real_clock_watchdog` (a
 wall-clock side thread --- NOT `anyio.fail_after`, which autojumps under the trio
 `MockClock`) fails fast on a hang. Both backends.
-
-Status: `AsyncCursor.adbc_execute_schema` is implemented (Plan 35-02); this file is
-passing regression coverage proving the awaited schema passes through unchanged and
-the query is never executed.
 """
 
 from __future__ import annotations

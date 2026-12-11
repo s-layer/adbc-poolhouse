@@ -11,12 +11,8 @@ surfaces that native error UNCHANGED --- no `PoolhouseError` wrapping, no
 swallowing --- and that the connection still checks back in cleanly after the
 failed call (`pool.checkedout() == 0`, T-34-02).
 
-Status: `adbc_get_statistics` and `adbc_get_statistic_names` are implemented on
-`AsyncConnection` (Plan 34-02); this file is passing regression coverage of the
-native `NotSupportedError` passthrough and clean-checkin contract above. Both
-backends (asyncio x trio) via `anyio_backend`; SQLite is the real driver leg.
-DuckDB served as that leg until `duckdb` 1.5.6 implemented statistics; its
-happy path now lives in `test_meta_stream.py`.
+SQLite is the real driver here. DuckDB served until `duckdb` 1.5.6 implemented
+statistics; its happy path now lives in `test_meta_stream.py`.
 """
 
 from __future__ import annotations

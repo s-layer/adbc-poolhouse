@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Self
 
-from pydantic import field_validator, model_validator
+from pydantic import model_validator
 from pydantic_settings import SettingsConfigDict
 
-from adbc_poolhouse._base_config import BaseWarehouseConfig
-from adbc_poolhouse._exceptions import ConfigurationError  # noqa: TC001
+from adbc_poolhouse._base_config import BaseWarehouseConfig, DatabasePath
+from adbc_poolhouse._exceptions import ConfigurationError
 
 
 class SQLiteConfig(BaseWarehouseConfig):
@@ -33,7 +33,7 @@ class SQLiteConfig(BaseWarehouseConfig):
 
     model_config = SettingsConfigDict(env_prefix="SQLITE_")
 
-    database: str = ":memory:"
+    database: DatabasePath = ":memory:"
     """File path or ':memory:'. Env: SQLITE_DATABASE."""
 
     pool_size: int = 1
@@ -46,41 +46,6 @@ class SQLiteConfig(BaseWarehouseConfig):
     5 like the other backends. Setting pool_size > 1 with database=':memory:'
     raises ValidationError. Env: SQLITE_POOL_SIZE.
     """
-
-    @field_validator("pool_size")
-    @classmethod
-    def validate_pool_size(cls, v: int) -> int:
-        if v <= 0:
-            raise ConfigurationError(f"pool_size must be > 0, got {v}")
-        return v
-
-    @field_validator("max_overflow")
-    @classmethod
-    def validate_max_overflow(cls, v: int) -> int:
-        if v < 0:
-            raise ConfigurationError(f"max_overflow must be >= 0, got {v}")
-        return v
-
-    @field_validator("timeout")
-    @classmethod
-    def validate_timeout(cls, v: int) -> int:
-        if v <= 0:
-            raise ConfigurationError(f"timeout must be > 0, got {v}")
-        return v
-
-    @field_validator("recycle")
-    @classmethod
-    def validate_recycle(cls, v: int) -> int:
-        if v <= 0:
-            raise ConfigurationError(f"recycle must be > 0, got {v}")
-        return v
-
-    @field_validator("database")
-    @classmethod
-    def validate_database(cls, v: str) -> str:
-        if not v or not v.strip():
-            raise ConfigurationError(f"database must be a non-empty string, got {v!r}")
-        return v
 
     def _adbc_entrypoint(self) -> str | None:
         """

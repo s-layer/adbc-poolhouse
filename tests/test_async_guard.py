@@ -5,9 +5,9 @@ The `TestAsyncGuard` class exercises ``scan_async_package`` against *synthetic*
 source strings written into ``tmp_path``. The `TestRealAsyncPackage` class
 (added in Phase 24, now that ``src/adbc_poolhouse/_async/`` exists) scans the REAL
 shipped package: it asserts the guard finds zero banned-asyncio / bare-to_thread
-violations AND --- via an AST identifier scan --- that none of the 13 backend
-config class names appear in executable code (D-24-04 structural genericity; names
-in docstring Example blocks are fine because the scan ignores string literals).
+violations AND --- via an AST identifier scan --- that no backend config class
+name appears in executable code (names in docstring Example blocks are fine
+because the scan ignores string literals).
 The guard is pure stdlib and needs no event loop, so every test here is plain
 sync: no ``@pytest.mark.anyio``.
 """
@@ -23,6 +23,7 @@ from tests._async_harness.guard import (
     scan_async_test_hygiene,
     scan_for_positive_sleep,
 )
+from tests._configs import CONFIG_CLASSES
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -30,26 +31,11 @@ if TYPE_CHECKING:
 # Repo-relative path to the shipped async package.
 _ASYNC_PKG = "src/adbc_poolhouse/_async"
 
-# The 13 backend config class names that must NOT appear in executable _async/
-# code (D-24-04). They may appear in docstring Example blocks --- those are string
-# literals, which the AST identifier scan below does not see.
-_BACKEND_CONFIG_NAMES = frozenset(
-    {
-        "DuckDBConfig",
-        "SnowflakeConfig",
-        "BigQueryConfig",
-        "ClickHouseConfig",
-        "DatabricksConfig",
-        "FlightSQLConfig",
-        "MSSQLConfig",
-        "MySQLConfig",
-        "PostgreSQLConfig",
-        "QuackConfig",
-        "RedshiftConfig",
-        "SQLiteConfig",
-        "TrinoConfig",
-    }
-)
+# The backend config class names that must NOT appear in executable _async/
+# code: the async layer stays generic over configs. They may appear in docstring
+# Example blocks --- those are string literals, which the AST identifier scan below
+# does not see.
+_BACKEND_CONFIG_NAMES = frozenset(cls.__name__ for cls in CONFIG_CLASSES)
 
 
 def _executable_identifiers(source: str) -> set[str]:

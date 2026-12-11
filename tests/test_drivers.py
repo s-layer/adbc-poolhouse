@@ -1,9 +1,9 @@
 """
 Unit tests for config _driver_path() and _dbapi_module() methods.
 
-After Phase 18 (registration removal), driver resolution is handled by each
-config's ``_driver_path()`` method, which calls the shared
-``_resolve_driver_path()`` helper on ``BaseWarehouseConfig``.
+Driver resolution is handled by each config's ``_driver_path()`` method,
+which calls the shared ``_resolve_driver_path()`` helper on
+``BaseWarehouseConfig``.
 
 Patch target for find_spec: "importlib.util.find_spec"
   _base_config.py does `import importlib.util` at module level and calls
@@ -13,6 +13,8 @@ Patch target for find_spec: "importlib.util.find_spec"
 
 from __future__ import annotations
 
+import sys
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -35,17 +37,15 @@ from adbc_poolhouse._trino_config import TrinoConfig
 class TestDuckDBDriverPath:
     """Tests for DuckDB driver path resolution via config._driver_path()."""
 
-    def test_duckdb_calls_resolve_with_driver_path_method_name(self) -> None:
+    def test_duckdb_calls_resolve_with_driver_path_method_name(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """DuckDB uses method_name='driver_path' (no underscore prefix)."""
         config = DuckDBConfig()
-        mock_spec = MagicMock()
-        mock_pkg = MagicMock()
         # DuckDB's package exposes driver_path() (not _driver_path())
-        mock_pkg.__dict__ = {"driver_path": lambda: "/path/to/_duckdb.cpython-314-darwin.so"}
-        with (
-            patch("importlib.util.find_spec", return_value=mock_spec),
-            patch("builtins.__import__", return_value=mock_pkg),
-        ):
+        fake_pkg = SimpleNamespace(driver_path=lambda: "/path/to/_duckdb.cpython-314-darwin.so")
+        monkeypatch.setitem(sys.modules, "adbc_driver_duckdb", fake_pkg)
+        with patch("importlib.util.find_spec", return_value=MagicMock()):
             path = config._driver_path()
         assert path == "/path/to/_duckdb.cpython-314-darwin.so"
 
@@ -63,16 +63,12 @@ class TestDuckDBDriverPath:
 class TestPyPIDriverPath:
     """Tests for PyPI-installed warehouse driver detection via config._driver_path()."""
 
-    def test_snowflake_found_returns_driver_path(self) -> None:
+    def test_snowflake_found_returns_driver_path(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """find_spec returns a spec -> import pkg and call _driver_path()."""
         config = SnowflakeConfig(account="a")
-        mock_spec = MagicMock()
-        mock_pkg = MagicMock()
-        mock_pkg.__dict__ = {"_driver_path": lambda: "/path/to/adbc_driver_snowflake.so"}
-        with (
-            patch("importlib.util.find_spec", return_value=mock_spec),
-            patch("builtins.__import__", return_value=mock_pkg),
-        ):
+        fake_pkg = SimpleNamespace(_driver_path=lambda: "/path/to/adbc_driver_snowflake.so")
+        monkeypatch.setitem(sys.modules, "adbc_driver_snowflake", fake_pkg)
+        with patch("importlib.util.find_spec", return_value=MagicMock()):
             result = config._driver_path()
         assert result == "/path/to/adbc_driver_snowflake.so"
 
@@ -106,16 +102,12 @@ class TestPyPIDriverPath:
             result = SQLiteConfig()._driver_path()
         assert result == "adbc_driver_sqlite"
 
-    def test_quack_found_returns_driver_path(self) -> None:
+    def test_quack_found_returns_driver_path(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """find_spec returns a spec -> import pkg and call _driver_path()."""
         config = QuackConfig(host="h")
-        mock_spec = MagicMock()
-        mock_pkg = MagicMock()
-        mock_pkg.__dict__ = {"_driver_path": lambda: "/path/to/adbc_driver_quack.so"}
-        with (
-            patch("importlib.util.find_spec", return_value=mock_spec),
-            patch("builtins.__import__", return_value=mock_pkg),
-        ):
+        fake_pkg = SimpleNamespace(_driver_path=lambda: "/path/to/adbc_driver_quack.so")
+        monkeypatch.setitem(sys.modules, "adbc_driver_quack", fake_pkg)
+        with patch("importlib.util.find_spec", return_value=MagicMock()):
             result = config._driver_path()
         assert result == "/path/to/adbc_driver_quack.so"
 
@@ -279,7 +271,7 @@ class TestCreateAdbcConnectionFoundryNotFound:
         from adbc_poolhouse._driver_api import create_adbc_connection
 
         not_found_exc = adbc_driver_manager.Error(
-            "NOT_FOUND: no driver manifest for 'databricks'",
+            "NOT_FOUND: [Driver Manager] Could not load `databricks`: no manifest found",
             status_code=adbc_driver_manager.AdbcStatusCode.NOT_FOUND,
         )
 
@@ -296,7 +288,7 @@ class TestCreateAdbcConnectionFoundryNotFound:
         from adbc_poolhouse._driver_api import create_adbc_connection
 
         not_found_exc = adbc_driver_manager.Error(
-            "NOT_FOUND: no driver manifest for 'databricks'",
+            "NOT_FOUND: [Driver Manager] Could not load `databricks`: no manifest found",
             status_code=adbc_driver_manager.AdbcStatusCode.NOT_FOUND,
         )
 
@@ -305,3 +297,46 @@ class TestCreateAdbcConnectionFoundryNotFound:
             pytest.raises(ImportError, match=r"ADBC driver 'databricks' not found"),
         ):
             create_adbc_connection("databricks", {})
+
+    def test_real_missing_driver_raises_import_error(self) -> None:
+        """The driver manager's own load failure becomes ImportError."""
+        from adbc_poolhouse._driver_api import create_adbc_connection
+
+        with pytest.raises(ImportError, match=r"ADBC driver 'no_such_adbc_driver_xyz' not found"):
+            create_adbc_connection("no_such_adbc_driver_xyz", {})
+
+    def test_not_found_raised_by_the_driver_passes_through(self) -> None:
+        """A NOT_FOUND from the loaded driver (missing catalog etc.) is not 'driver not found'."""
+        import adbc_driver_manager
+
+        from adbc_poolhouse._driver_api import create_adbc_connection
+
+        driver_exc = adbc_driver_manager.ProgrammingError(
+            "NOT_FOUND: [Databricks] catalog 'missing' not found",
+            status_code=adbc_driver_manager.AdbcStatusCode.NOT_FOUND,
+        )
+
+        with (
+            patch("adbc_driver_manager.dbapi.connect", side_effect=driver_exc),
+            pytest.raises(adbc_driver_manager.ProgrammingError) as excinfo,
+        ):
+            create_adbc_connection("databricks", {})
+        assert excinfo.value is driver_exc
+
+    def test_not_found_in_message_without_the_status_passes_through(self) -> None:
+        """Message text alone does not make an error 'driver not found'."""
+        import adbc_driver_manager
+
+        from adbc_poolhouse._driver_api import create_adbc_connection
+
+        server_exc = adbc_driver_manager.DatabaseError(
+            "INTERNAL: server said TABLE_OR_VIEW_NOT_FOUND",
+            status_code=adbc_driver_manager.AdbcStatusCode.INTERNAL,
+        )
+
+        with (
+            patch("adbc_driver_manager.dbapi.connect", side_effect=server_exc),
+            pytest.raises(adbc_driver_manager.DatabaseError) as excinfo,
+        ):
+            create_adbc_connection("databricks", {})
+        assert excinfo.value is server_exc

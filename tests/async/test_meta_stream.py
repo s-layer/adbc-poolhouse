@@ -17,12 +17,6 @@ real DuckDB driver:
   `await conn.commit()` is rejected with
   [`ConnectionBusyError`][adbc_poolhouse.ConnectionBusyError] rather than
   interleaving into the still-open C stream.
-
-Status: `adbc_get_objects` streaming is implemented on `AsyncConnection`
-(Plan 34-02); this file is passing regression coverage of the drain and
-busy-guard contracts above. Both backends (asyncio x trio) via `anyio_backend`;
-DuckDB is the real driver leg. The drain body keeps no shared mutable state across
-iterations so it stays loop-safe under the `ADBC_ASYNC_REPEAT=20` wave-merge gate.
 """
 
 from __future__ import annotations

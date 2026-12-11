@@ -19,7 +19,7 @@ import importlib
 import inspect
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pyarrow
 import pytest
@@ -95,11 +95,12 @@ class TestSyncSurface:
             cur = conn.cursor()
             await cur.execute("SELECT 1 AS one")
             # Read the properties directly --- no await. A coroutine property would
-            # surface here as a "coroutine never awaited" object.
-            assert not inspect.iscoroutine(cur.description)
-            assert not inspect.iscoroutine(cur.rowcount)
-            assert not inspect.iscoroutine(cur.arraysize)
-            assert cur.description is not None
+            # not compare equal to these values.
+            description = cast("list[tuple[object, ...]] | None", cur.description)
+            assert description is not None
+            assert [col[0] for col in description] == ["one"]
+            assert cur.rowcount == -1  # DuckDB does not report a count for SELECT
+            assert cur.arraysize == 1
 
 
 class TestLifecycleOps:

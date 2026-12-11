@@ -18,11 +18,6 @@ Harness discipline (copied verbatim from `test_ingest_cancel.py`): `await_inside
 `anyio.fail_after`, which autojumps under the trio `MockClock`) fails fast on a
 hang; `concurrency_marks` (x-loop repeat + timeout) so a ~33% deadlock cannot hide
 behind one lucky pass (MEMORY loop-flaky-concurrency lesson). Both backends.
-
-Status: `AsyncCursor.fetch_df` / `fetch_polars` are implemented (Plan 31-02); this file is
-passing regression coverage that cancel/timeout fires `adbc_cancel` once, invalidates the
-connection, and drains the pool (threat T-31-01, poisoned connection returned to pool,
-closed).
 """
 
 from __future__ import annotations

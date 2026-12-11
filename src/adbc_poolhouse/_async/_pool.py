@@ -5,7 +5,7 @@
 sync factory) and adds the async surface. It owns a dedicated
 `anyio.CapacityLimiter(pool_size + max_overflow)` --- never anyio's global
 40-token default --- so calls on connections are bounded to exactly the pool's
-checkout ceiling (CORE-02). Every blocking call goes through the single
+checkout ceiling. Every blocking call goes through the single
 [`offload`][adbc_poolhouse._async._offload.offload] chokepoint with that limiter,
 except the checkout itself, which runs under a second limiter of the same size
 so a task waiting for a free connection never holds a token that a connection
@@ -37,7 +37,7 @@ class AsyncPool:
     The pool owns one dedicated `anyio.CapacityLimiter` sized to
     `pool_size + max_overflow`, shared by every offloaded call on its connections
     and by `close`. A limiter token is borrowed only for the duration of each
-    individual call (transient-token model, D-24-01), so a checked-out connection
+    individual call (transient-token model), so a checked-out connection
     holds no token between calls and the worst-case in-flight offload count
     exactly fits the limiter.
 
@@ -98,7 +98,7 @@ class AsyncPool:
         """
         self._pool = sync_pool
         # Dedicated per-pool limiter sized to the checkout ceiling --- never the
-        # anyio global 40-token default (CORE-02).
+        # anyio global 40-token default.
         self._limiter = anyio.CapacityLimiter(pool_size + max_overflow)
         # Checkout gets its own limiter: a `connect()` blocked waiting for a free
         # connection must not hold a `_limiter` token, or the holders that would

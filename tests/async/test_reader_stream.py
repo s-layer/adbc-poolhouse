@@ -11,11 +11,6 @@ tests pin the two happy-path contracts:
   chunks, and every pull is offloaded off the event-loop thread through the pool
   limiter (proven on the real DuckDB driver by a thread-id check, and on the stub
   by counting the pulls that ran on a non-loop thread).
-
-Status: the `fetch_record_batch` / `AsyncRecordBatchReader` symbols are
-implemented (plans 02/03 turned these GREEN); this file is passing regression
-coverage of the observable contract above. Both backends (asyncio x trio) via the
-`anyio_backend` fixture; DuckDB is the real driver leg.
 """
 
 from __future__ import annotations
@@ -83,34 +78,6 @@ class TestStream02IteratesBatchesOffLoop:
         assert sorted(values) == [0, 1, 2, 3, 4]
 
     @pytest.mark.anyio
-    async def test_each_pull_runs_off_the_loop_thread(self, duckdb_async_pool: AsyncPool) -> None:
-        """
-        Every batch pull runs on a WORKER thread, never the event-loop thread.
-
-        STREAM-02's off-loop guarantee: the offload chokepoint runs each
-        `read_next_batch` on a pool worker thread, so no pull's thread id equals the
-        loop thread's. Proven on the real DuckDB driver.
-        """
-        loop_thread_id = threading.get_ident()
-        async with await duckdb_async_pool.connect() as conn:
-            cur = conn.cursor()
-            await cur.execute("SELECT * FROM range(3) AS t(n)")
-            async with await cur.fetch_record_batch() as reader:
-                # A real reader does not expose per-pull thread ids, so we assert the
-                # weaker observable available on the real driver: iteration completes
-                # and never runs the blocking pull inline on the loop thread (which
-                # would require the loop thread to block on C I/O). The stub leg
-                # below asserts the thread-id inequality directly.
-                pulled = 0
-                async for _batch in reader:
-                    pulled += 1
-                assert pulled >= 1
-        # The loop thread id is captured only to make the off-loop intent explicit;
-        # the stub-backed STREAM-02 leg in test_reader_cancel/_busy asserts the
-        # non-loop thread-id inequality against `read_thread_ids`.
-        assert loop_thread_id == threading.get_ident()
-
-    @pytest.mark.anyio
     async def test_stub_pull_recorded_on_worker_thread(
         self,
         make_stub_async_connection: _StubFactory,
@@ -122,8 +89,8 @@ class TestStream02IteratesBatchesOffLoop:
         Uses the blocking stub reader behind a real `AsyncConnection`: after a
         happy-path drain the stub reader's `read_thread_ids` contains only non-loop
         thread ids (the offload dispatched every pull to a worker). This is the
-        deterministic STREAM-02 off-loop proof --- the real-driver leg above cannot
-        observe the worker thread id directly.
+        deterministic STREAM-02 off-loop proof --- a real driver's reader does not
+        expose the thread a pull ran on.
         """
         del anyio_backend_name
         loop_thread_id = threading.get_ident()

@@ -13,7 +13,7 @@ Three call patterns are supported:
 2. ``create_pool(driver_path=..., db_kwargs=...)`` -- native ADBC driver
 3. ``create_pool(dbapi_module=..., db_kwargs=...)`` -- Python dbapi module
 
-No module-level pool or connection objects exist here (POOL-05).
+No module-level pool or connection objects exist here.
 
 Internal helpers are prefixed with _ and not exported.
 """
@@ -221,6 +221,13 @@ def _create_pool_impl(
     """Internal: create pool from either config or raw driver args."""
     if driver_path is not None and dbapi_module is not None:
         raise TypeError("create_pool() accepts driver_path or dbapi_module, not both")
+    if config is not None and any(
+        arg is not None for arg in (driver_path, dbapi_module, db_kwargs, entrypoint)
+    ):
+        raise TypeError(
+            "create_pool() accepts a config or raw driver arguments, not both: "
+            "drop driver_path, dbapi_module, db_kwargs and entrypoint when passing a config"
+        )
 
     pool_size, max_overflow, timeout, recycle, pre_ping = _resolve_tuning(
         config, pool_size, max_overflow, timeout, recycle, pre_ping
@@ -437,8 +444,9 @@ def create_pool(
 
     Raises:
         TypeError: If none of ``config``, ``driver_path``, or ``dbapi_module``
-            is provided, or if both ``driver_path`` and ``dbapi_module`` are
-            provided.
+            is provided, if both ``driver_path`` and ``dbapi_module`` are
+            provided, or if ``config`` is combined with ``driver_path``,
+            ``dbapi_module``, ``db_kwargs`` or ``entrypoint``.
         ImportError: If the required ADBC driver is not installed.
 
     Example:
@@ -614,8 +622,9 @@ def managed_pool(
 
     Raises:
         TypeError: If none of ``config``, ``driver_path``, or ``dbapi_module``
-            is provided, or if both ``driver_path`` and ``dbapi_module`` are
-            provided.
+            is provided, if both ``driver_path`` and ``dbapi_module`` are
+            provided, or if ``config`` is combined with ``driver_path``,
+            ``dbapi_module``, ``db_kwargs`` or ``entrypoint``.
         ImportError: If the required ADBC driver is not installed.
 
     Example:

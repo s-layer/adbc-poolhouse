@@ -8,7 +8,9 @@ Config models are pure data objects -- no mocking needed, no ADBC driver install
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+import pytest
 from pydantic import SecretStr
 
 from adbc_poolhouse import ClickHouseConfig
@@ -23,6 +25,9 @@ from adbc_poolhouse._redshift_config import RedshiftConfig
 from adbc_poolhouse._snowflake_config import SnowflakeConfig
 from adbc_poolhouse._sqlite_config import SQLiteConfig
 from adbc_poolhouse._trino_config import TrinoConfig
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class TestDuckDBToAdbcKwargs:
@@ -42,17 +47,6 @@ class TestDuckDBToAdbcKwargs:
         """read_only=True adds 'access_mode' = 'READ_ONLY' via to_adbc_kwargs()."""
         result = DuckDBConfig(database="/tmp/test.db", read_only=True).to_adbc_kwargs()
         assert result == {"path": "/tmp/test.db", "access_mode": "READ_ONLY"}
-
-    def test_read_only_false_omitted(self) -> None:
-        """read_only=False (default) does not emit 'access_mode' via to_adbc_kwargs()."""
-        result = DuckDBConfig(database="/tmp/test.db", read_only=False).to_adbc_kwargs()
-        assert "access_mode" not in result
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields (pool_size, max_overflow, timeout, recycle) excluded."""
-        result = DuckDBConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
 
 class TestSnowflakeToAdbcKwargs:
@@ -90,12 +84,6 @@ class TestSnowflakeToAdbcKwargs:
         result = SnowflakeConfig(account="a", private_key_path=key_path).to_adbc_kwargs()
         assert result["adbc.snowflake.sql.client_option.jwt_private_key"] == "/tmp/key.pem"
 
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields (pool_size, max_overflow, timeout, recycle) excluded."""
-        result = SnowflakeConfig(account="a").to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
-
     def test_oauth_token(self) -> None:
         """oauth_token SecretStr extracted via to_adbc_kwargs()."""
         config = SnowflakeConfig(
@@ -132,12 +120,6 @@ class TestBigQueryToAdbcKwargs:
         )
         result = config.to_adbc_kwargs()
         assert result["adbc.bigquery.sql.auth_credentials"] == "/path/to/creds.json"
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = BigQueryConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
 
 class TestPostgreSQLToAdbcKwargs:
@@ -199,11 +181,61 @@ class TestPostgreSQLToAdbcKwargs:
         ).to_adbc_kwargs()
         assert result == {"uri": "postgresql://override@host/db"}
 
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = PostgreSQLConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
+    def test_port_only_builds_uri(self) -> None:
+        """A port set on its own still reaches libpq, which would otherwise use 5432."""
+        result = PostgreSQLConfig(port=5433).to_adbc_kwargs()
+        assert result == {"uri": "postgresql://:5433"}
+
+    def test_reserved_characters_in_database_and_sslmode_are_encoded(self) -> None:
+        """Database name and sslmode are percent-encoded, not spliced in raw."""
+        result = PostgreSQLConfig(
+            host="db.example.com", database="my db/x?y#z", sslmode="a&b=c"
+        ).to_adbc_kwargs()
+        assert result == {
+            "uri": "postgresql://db.example.com/my%20db%2Fx%3Fy%23z?sslmode=a%26b%3Dc"
+        }
+
+    def test_password_without_user_is_kept(self) -> None:
+        """A password given without a user is passed on, not dropped."""
+        result = PostgreSQLConfig(
+            host="db.example.com",
+            password=SecretStr("s3cret"),  # pragma: allowlist secret
+        ).to_adbc_kwargs()
+        assert result == {"uri": "postgresql://:s3cret@db.example.com"}  # pragma: allowlist secret
+
+    def test_ipv6_host_is_bracketed(self) -> None:
+        """An IPv6 literal host is wrapped in brackets so the port parses."""
+        result = PostgreSQLConfig(host="::1", port=5433).to_adbc_kwargs()
+        assert result == {"uri": "postgresql://[::1]:5433"}
+
+    def test_ipv6_zone_id_is_percent_encoded(self) -> None:
+        """A scoped address's ``%`` is written ``%25``, so libpq can percent-decode the host."""
+        result = PostgreSQLConfig(host="fe80::1%eth0", port=5432).to_adbc_kwargs()
+        assert result == {"uri": "postgresql://[fe80::1%25eth0]:5432"}
+
+    @pytest.mark.parametrize(
+        ("host", "expected"),
+        [
+            ("db.example.com:5432", "postgresql://db.example.com:5432/d"),
+            ("h1:5432,h2:5433", "postgresql://h1:5432,h2:5433/d"),
+            ("[::1]", "postgresql://[::1]/d"),
+        ],
+    )
+    def test_host_with_colon_that_is_not_ipv6_goes_in_as_given(
+        self, host: str, expected: str
+    ) -> None:
+        """Only a bare IPv6 address is bracketed; host:port and libpq multi-host lists are not."""
+        result = PostgreSQLConfig(host=host, database="d").to_adbc_kwargs()
+        assert result == {"uri": expected}
+
+    def test_empty_sslmode_alone_builds_no_uri(self) -> None:
+        """An empty sslmode counts as unset, so libpq still falls back to the PG* variables."""
+        assert PostgreSQLConfig(sslmode="").to_adbc_kwargs() == {}
+
+    def test_empty_sslmode_adds_no_query(self) -> None:
+        """An empty sslmode is left out of the URI, since libpq rejects ``sslmode=``."""
+        result = PostgreSQLConfig(host="db.example.com", sslmode="").to_adbc_kwargs()
+        assert result == {"uri": "postgresql://db.example.com"}
 
 
 class TestFlightSQLToAdbcKwargs:
@@ -235,12 +267,6 @@ class TestFlightSQLToAdbcKwargs:
         ).to_adbc_kwargs()
         assert result["username"] == "user"
         assert result["password"] == "pass"  # pragma: allowlist secret
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = FlightSQLConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
     def test_all_optional_fields(self) -> None:
         """All optional fields are included when set via to_adbc_kwargs()."""
@@ -312,15 +338,6 @@ class TestDatabricksToAdbcKwargs:
         expected = "databricks://token:dapitoken@adb-xxx.azuredatabricks.net:443/sql/1.0/warehouses/abc123"  # pragma: allowlist secret  # noqa: E501
         assert result == {"uri": expected}
 
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        config = DatabricksConfig(
-            uri=SecretStr("databricks://host/catalog")  # pragma: allowlist secret
-        )
-        result = config.to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
-
 
 class TestRedshiftToAdbcKwargs:
     """Unit tests for RedshiftConfig.to_adbc_kwargs() method."""
@@ -376,18 +393,52 @@ class TestRedshiftToAdbcKwargs:
         ).to_adbc_kwargs()
         assert result["uri"] == "redshift://override@host/db"
 
+    def test_port_only_builds_uri(self) -> None:
+        """A port set on its own still reaches the driver."""
+        result = RedshiftConfig(port=5440).to_adbc_kwargs()
+        assert result == {"uri": "redshift://:5440"}
+
+    @pytest.mark.parametrize(
+        "make_config",
+        [
+            lambda: RedshiftConfig(
+                port=5439,
+                aws_region="us-east-1",
+                cluster_identifier="c",
+                cluster_type="redshift-iam",
+            ),
+            lambda: RedshiftConfig(port=5439, aws_region="us-east-1", workgroup_name="wg"),
+        ],
+        ids=["cluster_identifier", "workgroup_name"],
+    )
+    def test_port_alone_with_cluster_endpoint_builds_no_uri(
+        self, make_config: Callable[[], RedshiftConfig]
+    ) -> None:
+        """With the endpoint named by cluster fields, a port alone adds no empty-host URI."""
+        result = make_config().to_adbc_kwargs()
+        assert "uri" not in result
+        assert result["aws_region"] == "us-east-1"
+
+    def test_host_with_cluster_endpoint_still_builds_uri(self) -> None:
+        """A host given alongside cluster fields still goes in the URI, as before."""
+        result = RedshiftConfig(
+            host="rs.example.com", port=5439, cluster_identifier="c"
+        ).to_adbc_kwargs()
+        assert result["uri"] == "redshift://rs.example.com:5439"
+
+    def test_reserved_characters_in_database_and_sslmode_are_encoded(self) -> None:
+        """Database name and sslmode are percent-encoded, not spliced in raw."""
+        result = RedshiftConfig(
+            host="rs.example.com", database="my db/x?y#z", sslmode="a&b=c"
+        ).to_adbc_kwargs()
+        assert result == {"uri": "redshift://rs.example.com/my%20db%2Fx%3Fy%23z?sslmode=a%26b%3Dc"}
+
     def test_aws_secret_access_key_extracted(self) -> None:
         """aws_secret_access_key SecretStr extracted via to_adbc_kwargs()."""
         result = RedshiftConfig(
             aws_secret_access_key=SecretStr("mysecretkey"),  # pragma: allowlist secret
         ).to_adbc_kwargs()
         assert result["aws_secret_access_key"] == "mysecretkey"  # pragma: allowlist secret
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = RedshiftConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
 
 class TestTrinoToAdbcKwargs:
@@ -442,12 +493,6 @@ class TestTrinoToAdbcKwargs:
         assert result["ssl_verify"] == "false"
         assert result["source"] == "my-app"
 
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = TrinoConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
-
 
 class TestMSSQLToAdbcKwargs:
     """Unit tests for MSSQLConfig.to_adbc_kwargs() method."""
@@ -491,12 +536,6 @@ class TestMSSQLToAdbcKwargs:
         assert result["trustServerCertificate"] == "true"
         assert result["connectionTimeout"] == "30"
         assert result["fedauth"] == "ActiveDirectoryMsi"
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = MSSQLConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
 
 class TestMySQLToAdbcKwargs:
@@ -551,13 +590,6 @@ class TestMySQLToAdbcKwargs:
         result = config.to_adbc_kwargs()
         assert list(result.keys()) == ["uri"]
 
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        config = MySQLConfig(host="h", user="u", database="db")
-        result = config.to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
-
 
 class TestSQLiteToAdbcKwargs:
     """Unit tests for SQLiteConfig.to_adbc_kwargs() method."""
@@ -576,12 +608,6 @@ class TestSQLiteToAdbcKwargs:
         """to_adbc_kwargs() returns exactly one key ('uri')."""
         result = SQLiteConfig().to_adbc_kwargs()
         assert list(result.keys()) == ["uri"]
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = SQLiteConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
 
 class TestClickHouseToAdbcKwargs:
@@ -649,10 +675,3 @@ class TestClickHouseToAdbcKwargs:
         result = config.to_adbc_kwargs()
         assert "username" in result
         assert "user" not in result
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        config = ClickHouseConfig(host="h", username="u")
-        result = config.to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result

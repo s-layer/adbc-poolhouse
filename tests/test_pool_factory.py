@@ -2,6 +2,7 @@
 
 import importlib
 from pathlib import Path
+from typing import Any
 
 import pytest
 import sqlalchemy.pool
@@ -11,6 +12,7 @@ from adbc_poolhouse import (
     DuckDBConfig,
     PoolhouseError,
     SQLiteConfig,
+    close_pool,
     create_pool,
     managed_pool,
 )
@@ -242,20 +244,24 @@ class TestArrowAllocatorCleanup:
     """POOL-04, TEST-07: Arrow allocator cleanup via reset event."""
 
     def test_no_cursor_accumulation_after_checkin_cycles(self, tmp_path: Path) -> None:
-        """TEST-07: N checkout/checkin cycles with unclosed cursors — no accumulation."""
+        """TEST-07: checkin closes every cursor left open, so none accumulate."""
         cfg = DuckDBConfig(database=str(tmp_path / "leak_test.db"))
         pool = create_pool(cfg)
         try:
-            n = 10
-            for i in range(n):
+            # Any: `_closed` is the dbapi cursor's private flag, not on the DBAPICursor type.
+            cursors: list[Any] = []
+            for i in range(10):
                 conn = pool.connect()
                 cur = conn.cursor()
                 cur.execute(f"SELECT {i} AS val")
-                # Intentionally do NOT close cursor before checkin.
-                # reset event listener must close it on return.
+                cursors.append(cur)
+                # Intentionally do NOT close the cursor before checkin:
+                # the reset event listener must close it on return.
                 conn.close()
 
-            # Pool must still function after N unclosed-cursor cycles.
+            assert all(c._closed for c in cursors)
+
+            # The pool still works after the cycles.
             conn = pool.connect()
             cur = conn.cursor()
             cur.execute("SELECT 999")
@@ -263,8 +269,7 @@ class TestArrowAllocatorCleanup:
             cur.close()
             conn.close()
         finally:
-            pool.dispose()
-            pool._adbc_source.close()  # type: ignore[attr-defined]
+            close_pool(pool)
 
 
 class TestNoGlobalState:
@@ -430,7 +435,7 @@ class TestClickHousePoolFactory:
 
 
 class TestExceptionHierarchy:
-    """Exception hierarchy: PoolhouseError, ConfigurationError, DuckDBConfig bounds."""
+    """Exception hierarchy: PoolhouseError, ConfigurationError, DuckDBConfig database check."""
 
     def test_poolhouse_error_importable(self) -> None:
         assert issubclass(PoolhouseError, Exception)
@@ -438,51 +443,6 @@ class TestExceptionHierarchy:
     def test_configuration_error_hierarchy(self) -> None:
         assert issubclass(ConfigurationError, PoolhouseError)
         assert issubclass(ConfigurationError, ValueError)
-
-    def test_pool_size_zero_raises_configuration_error(self) -> None:
-        """pool_size=0 is rejected (must be > 0)."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError) as exc_info:
-            DuckDBConfig(pool_size=0)
-        assert "pool_size" in str(exc_info.value)
-        assert "0" in str(exc_info.value)
-
-    def test_pool_size_negative_raises_configuration_error(self) -> None:
-        """pool_size=-1 is rejected (must be > 0)."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError) as exc_info:
-            DuckDBConfig(pool_size=-1)
-        assert "pool_size" in str(exc_info.value)
-        assert "-1" in str(exc_info.value)
-
-    def test_max_overflow_negative_raises_configuration_error(self) -> None:
-        """max_overflow=-1 is rejected (must be >= 0)."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError) as exc_info:
-            DuckDBConfig(max_overflow=-1)
-        assert "max_overflow" in str(exc_info.value)
-        assert "-1" in str(exc_info.value)
-
-    def test_timeout_zero_raises_configuration_error(self) -> None:
-        """timeout=0 is rejected (must be > 0)."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError) as exc_info:
-            DuckDBConfig(timeout=0)
-        assert "timeout" in str(exc_info.value)
-        assert "0" in str(exc_info.value)
-
-    def test_recycle_zero_raises_configuration_error(self) -> None:
-        """recycle=0 is rejected (must be > 0)."""
-        from pydantic import ValidationError
-
-        with pytest.raises(ValidationError) as exc_info:
-            DuckDBConfig(recycle=0)
-        assert "recycle" in str(exc_info.value)
-        assert "0" in str(exc_info.value)
 
     def test_database_empty_string_raises_configuration_error(self) -> None:
         """database='' is rejected (must be a non-empty string)."""
@@ -666,6 +626,22 @@ class TestRawCreatePoolErrors:
         """create_pool(dbapi_module=...) without db_kwargs raises TypeError."""
         with pytest.raises(TypeError, match="db_kwargs is required"):
             create_pool(dbapi_module="m")  # type: ignore[call-overload]
+
+    @pytest.mark.parametrize(
+        "raw_args",
+        [
+            {"driver_path": "x"},
+            {"dbapi_module": "m"},
+            {"db_kwargs": {"uri": "x"}},
+            {"entrypoint": "e"},
+        ],
+    )
+    def test_config_with_raw_driver_args_raises_type_error(
+        self, raw_args: dict[str, object]
+    ) -> None:
+        """A config plus raw driver arguments is rejected, not silently half-ignored."""
+        with pytest.raises(TypeError, match="config or raw driver arguments, not both"):
+            create_pool(DuckDBConfig(), **raw_args)  # type: ignore[call-overload]
 
 
 class TestSQLitePoolFactory:

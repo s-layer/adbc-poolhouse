@@ -16,9 +16,6 @@ blocked pull, `real_clock_watchdog` (a wall-clock side thread --- NOT
 `anyio.fail_after`, which autojumps under the trio `MockClock`) to fail fast on a
 hang, and `concurrency_marks` (x-loop + timeout) so a ~33% deadlock cannot hide
 behind one lucky pass (MEMORY loop-flaky-concurrency lesson). Both backends.
-
-Status: `AsyncCursor.fetch_record_batch` / `AsyncRecordBatchReader` are
-implemented; this file is passing regression coverage of the contract above.
 """
 
 from __future__ import annotations

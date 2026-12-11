@@ -12,10 +12,6 @@ a non-null schema.
 Because there is no reader lifetime lock (D-35-01), the connection checks back in
 the instant the offload returns, so `pool.checkedout()` is `0` once the scope
 exits.
-
-Status: `AsyncCursor.adbc_prepare` is implemented (Plan 35-02); this file is passing
-regression coverage of the round-trip above. Both backends (asyncio x trio) via
-`anyio_backend`; DuckDB is the real driver leg.
 """
 
 from __future__ import annotations
