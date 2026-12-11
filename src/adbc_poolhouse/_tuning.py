@@ -45,9 +45,7 @@ def check_timeout(value: int) -> int:
 def check_recycle(value: int) -> int:
     """Reject a `recycle` of 0 or below -1; -1 turns recycling off."""
     if value == 0 or value < -1:
-        raise ConfigurationError(
-            f"recycle must be -1 (never recycle) or >= 1 seconds, got {value}"
-        )
+        raise ConfigurationError(f"recycle must be -1 (never recycle) or >= 1 seconds, got {value}")
     return value
 
 
