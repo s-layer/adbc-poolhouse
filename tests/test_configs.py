@@ -271,8 +271,17 @@ class TestSQLiteConfig:
         assert s.recycle == 3600
 
     def test_memory_pool_size_validator_fires(self) -> None:
-        with pytest.raises(ValidationError, match="pool_size > 1"):
+        with pytest.raises(ValidationError, match='pool_size=2 with database=":memory:"'):
             SQLiteConfig(database=":memory:", pool_size=2)
+
+    def test_memory_pool_size_0_is_rejected(self) -> None:
+        """pool_size=0 means no limit on idle connections, so it races like pool_size > 1."""
+        with pytest.raises(ValidationError, match='pool_size=0 with database=":memory:"'):
+            SQLiteConfig(database=":memory:", pool_size=0)
+
+    def test_file_database_pool_size_0_is_valid(self) -> None:
+        s = SQLiteConfig(database="/tmp/x.db", pool_size=0)
+        assert s.pool_size == 0
 
     def test_memory_pool_size_1_is_valid(self) -> None:
         s = SQLiteConfig(database=":memory:", pool_size=1)

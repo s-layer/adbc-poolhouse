@@ -44,7 +44,8 @@ class SQLiteConfig(BaseWarehouseConfig):
     pool, and pool_size > 1 races connection state on that single shared
     DB, so ':memory:' pins the default to 1. A file-backed database defaults to
     5 like the other backends. Setting pool_size > 1 with database=':memory:'
-    raises ValidationError. Env: SQLITE_POOL_SIZE.
+    raises ValidationError, and so does pool_size=0 (no limit). Env:
+    SQLITE_POOL_SIZE.
     """
 
     def _adbc_entrypoint(self) -> str | None:
@@ -88,12 +89,14 @@ class SQLiteConfig(BaseWarehouseConfig):
 
     @model_validator(mode="after")
     def check_memory_pool_size(self) -> Self:
-        if self.database == ":memory:" and self.pool_size > 1:
+        # pool_size=0 is "no limit on idle connections", so it is refused here
+        # for the same reason as pool_size > 1.
+        if self.database == ":memory:" and self.pool_size != 1:
             raise ConfigurationError(
-                'pool_size > 1 with database=":memory:" is not supported for '
-                "in-memory SQLite. In-memory SQLite is shared "
-                "across all connections in the pool — so pool_size > 1 creates "
-                "connection state races on a single shared in-memory database. "
+                f'pool_size={self.pool_size} with database=":memory:" is not supported '
+                "for in-memory SQLite. In-memory SQLite is shared "
+                "across all connections in the pool — so more than one pooled "
+                "connection creates state races on a single shared in-memory database. "
                 "Use pool_size=1 for in-memory SQLite, or set database to a "
                 "file path to allow pool_size > 1."
             )

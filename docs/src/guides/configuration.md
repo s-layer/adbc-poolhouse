@@ -47,13 +47,13 @@ All config classes inherit pool tuning fields from [`BaseWarehouseConfig`][adbc_
 
 | Field | Default | Description |
 |---|---|---|
-| `pool_size` | `5` | Number of connections to keep open (SQLite defaults to `1` for an in-memory database, `5` for file-backed) |
-| `max_overflow` | `3` | Extra connections allowed when pool is full |
-| `timeout` | `30` | Seconds to wait for a connection before raising `sqlalchemy.exc.TimeoutError` |
-| `recycle` | `3600` | Seconds before a connection is closed and replaced |
+| `pool_size` | `5` | Number of connections to keep open; `0` means no limit on idle connections (SQLite defaults to `1` for an in-memory database, `5` for file-backed) |
+| `max_overflow` | `3` | Extra connections allowed when pool is full; `-1` means no limit (sync pools only) |
+| `timeout` | `30` | Seconds to wait for a connection before raising `sqlalchemy.exc.TimeoutError`; `0` raises at once when the pool is exhausted |
+| `recycle` | `3600` | Seconds before a connection is closed and replaced; `-1` never replaces it |
 | `pre_ping` | `False` | Ping connections before checkout. Setting `pre_ping=True` raises `NotImplementedError` on the first re-checkout of a pooled connection; leave it `False` and use `recycle` for connection health. |
 
-Every config rejects a `pool_size`, `timeout` or `recycle` below 1 and a negative `max_overflow` when you construct it.
+The special values (`pool_size=0`, `max_overflow=-1`, `timeout=0`, `recycle=-1`) are SQLAlchemy `QueuePool`'s own. Anything else outside the ranges is rejected: a negative `pool_size` or `timeout`, a `max_overflow` below -1, a `recycle` of 0 or below -1, and `pool_size=0` together with `max_overflow=0`, which could never open a connection. A config rejects them when you construct it, and `create_pool`, `managed_pool`, `create_async_pool` and `managed_async_pool` reject the same values passed as keywords, with `ConfigurationError`, before opening anything.
 
 This table is the reference copy. The [pool lifecycle](pool-lifecycle.md#tuning-the-pool) and [custom backends](custom-backends.md#pool-tuning) guides point back here rather than repeating it.
 
@@ -99,7 +99,7 @@ pip install adbc-poolhouse[async]
 
 The three async entry points ([`create_async_pool`][adbc_poolhouse.create_async_pool], [`managed_async_pool`][adbc_poolhouse.managed_async_pool], and [`close_async_pool`][adbc_poolhouse.close_async_pool]) mirror the signatures of their sync counterparts (`create_pool`, `managed_pool`, [`close_pool`][adbc_poolhouse.close_pool]). The same `pool_size`, `max_overflow`, `timeout`, `recycle`, and `pre_ping` fields documented in [Pool tuning](#pool-tuning) apply, with the same defaults.
 
-Each async pool sizes two `anyio.CapacityLimiter`s to `pool_size + max_overflow`: one caps how many blocking ADBC calls on connections run on worker threads at once, and the other caps how many checkouts wait on worker threads for a connection. The same tuning fields that size the underlying `QueuePool` therefore govern async concurrency. There is no separate knob.
+Each async pool sizes two `anyio.CapacityLimiter`s to `pool_size + max_overflow`: one caps how many blocking ADBC calls on connections run on worker threads at once, and the other caps how many checkouts wait on worker threads for a connection. The same tuning fields that size the underlying `QueuePool` therefore govern async concurrency. There is no separate knob. Because the limiters need a number, an async pool refuses `max_overflow=-1` (no limit) with `ConfigurationError`.
 
 For the first-query walkthrough, concurrency limits, and the one-connection-per-task rule, see the [async pool guide](async.md).
 

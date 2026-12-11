@@ -21,7 +21,7 @@ class ConfigurationError(PoolhouseError, ValueError):
 
     Example:
         ```python
-        DuckDBConfig(pool_size=0)
+        DuckDBConfig(pool_size=-1)
         # raises pydantic.ValidationError (wraps ConfigurationError)
         ```
     """

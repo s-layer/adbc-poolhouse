@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, overload
 
 from adbc_poolhouse._async._pool import AsyncPool
 from adbc_poolhouse._pool_factory import _create_pool_impl, _resolve_tuning
+from adbc_poolhouse._tuning import check_async_bounded
 
 if TYPE_CHECKING:
     import collections.abc
@@ -115,8 +116,8 @@ def create_async_pool(
             `db_kwargs`. Mutually exclusive with `config` and `driver_path`.
         pool_size: Number of connections to keep in the pool. Resolved per the
             precedence above; the raw-driver fallback is 5.
-        max_overflow: Extra connections allowed above `pool_size`. Raw-driver
-            fallback: 3.
+        max_overflow: Extra connections allowed above `pool_size`. Must be 0 or
+            more: -1 (no limit) is refused. Raw-driver fallback: 3.
         timeout: Seconds to wait for a connection before raising. Raw-driver
             fallback: 30.
         recycle: Seconds before a connection is recycled. Raw-driver fallback: 3600.
@@ -131,6 +132,9 @@ def create_async_pool(
             provided, if both `driver_path` and `dbapi_module` are provided,
             or if `config` is combined with `driver_path`, `dbapi_module`,
             `db_kwargs` or `entrypoint`.
+        ConfigurationError: If a pool tuning value is out of range (as for
+            `create_pool`), or `max_overflow` is -1: an async pool needs a fixed
+            connection ceiling.
         ImportError: If the required ADBC driver is not installed.
 
     Example:
@@ -155,6 +159,7 @@ def create_async_pool(
     r_pool_size, r_max_overflow, r_timeout, r_recycle, r_pre_ping = _resolve_tuning(
         config, pool_size, max_overflow, timeout, recycle, pre_ping
     )
+    check_async_bounded(r_max_overflow)
     sync_pool = _create_pool_impl(
         config,
         driver_path,
@@ -285,8 +290,8 @@ async def managed_async_pool(
             `db_kwargs`. Mutually exclusive with `config` and `driver_path`.
         pool_size: Number of connections to keep in the pool. Resolved per the
             precedence above; the raw-driver fallback is 5.
-        max_overflow: Extra connections allowed above `pool_size`. Raw-driver
-            fallback: 3.
+        max_overflow: Extra connections allowed above `pool_size`. Must be 0 or
+            more: -1 (no limit) is refused. Raw-driver fallback: 3.
         timeout: Seconds to wait for a connection before raising. Raw-driver
             fallback: 30.
         recycle: Seconds before a connection is recycled. Raw-driver fallback: 3600.
@@ -301,6 +306,9 @@ async def managed_async_pool(
             provided, if both `driver_path` and `dbapi_module` are provided,
             or if `config` is combined with `driver_path`, `dbapi_module`,
             `db_kwargs` or `entrypoint`.
+        ConfigurationError: If a pool tuning value is out of range (as for
+            `create_pool`), or `max_overflow` is -1: an async pool needs a fixed
+            connection ceiling.
         ImportError: If the required ADBC driver is not installed.
 
     Example:
@@ -316,6 +324,7 @@ async def managed_async_pool(
     r_pool_size, r_max_overflow, r_timeout, r_recycle, r_pre_ping = _resolve_tuning(
         config, pool_size, max_overflow, timeout, recycle, pre_ping
     )
+    check_async_bounded(r_max_overflow)
     sync_pool = _create_pool_impl(
         config,
         driver_path,

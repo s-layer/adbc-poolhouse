@@ -4,16 +4,21 @@ from __future__ import annotations
 
 import importlib.util
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Annotated, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Annotated, Protocol, Self, runtime_checkable
 
-from pydantic import AfterValidator, field_validator
+from pydantic import AfterValidator, field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 from adbc_poolhouse._exceptions import ConfigurationError
+from adbc_poolhouse._tuning import (
+    check_max_overflow,
+    check_pool_capacity,
+    check_pool_size,
+    check_recycle,
+    check_timeout,
+)
 
 if TYPE_CHECKING:
-    from pydantic import ValidationInfo
-
     from adbc_poolhouse._backend import ConnectionBackend
 
 
@@ -124,17 +129,21 @@ class BaseWarehouseConfig(BaseSettings, ABC):
     """
 
     pool_size: int = 5
-    """Number of connections to keep open in the pool. Default: 5."""
+    """Number of connections to keep open in the pool. 0 means no limit on idle
+    connections. Default: 5."""
 
     max_overflow: int = 3
-    """Connections allowed above pool_size when pool is exhausted. Default: 3."""
+    """Connections allowed above pool_size when pool is exhausted. -1 means no
+    limit (sync pools only). Default: 3."""
 
     timeout: int = 30
     """Seconds to wait for a connection before raising
-    `sqlalchemy.exc.TimeoutError`. Default: 30."""
+    `sqlalchemy.exc.TimeoutError`. 0 raises at once when the pool is exhausted.
+    Default: 30."""
 
     recycle: int = 3600
-    """Seconds before a connection is closed and replaced. Default: 3600."""
+    """Seconds before a connection is closed and replaced. -1 never replaces
+    connections. Default: 3600."""
 
     pre_ping: bool = False
     """Whether to ping connections before checkout. Default: False.
@@ -142,19 +151,30 @@ class BaseWarehouseConfig(BaseSettings, ABC):
     Does not function on a standalone `QueuePool` without a SQLAlchemy dialect;
     use `recycle` for connection health."""
 
-    @field_validator("pool_size", "timeout", "recycle")
+    @field_validator("pool_size")
     @classmethod
-    def _require_positive(cls, v: int, info: ValidationInfo) -> int:
-        if v <= 0:
-            raise ConfigurationError(f"{info.field_name} must be > 0, got {v}")
-        return v
+    def _check_pool_size(cls, v: int) -> int:
+        return check_pool_size(v)
 
     @field_validator("max_overflow")
     @classmethod
-    def _require_non_negative(cls, v: int) -> int:
-        if v < 0:
-            raise ConfigurationError(f"max_overflow must be >= 0, got {v}")
-        return v
+    def _check_max_overflow(cls, v: int) -> int:
+        return check_max_overflow(v)
+
+    @field_validator("timeout")
+    @classmethod
+    def _check_timeout(cls, v: int) -> int:
+        return check_timeout(v)
+
+    @field_validator("recycle")
+    @classmethod
+    def _check_recycle(cls, v: int) -> int:
+        return check_recycle(v)
+
+    @model_validator(mode="after")
+    def _check_pool_capacity(self) -> Self:
+        check_pool_capacity(self.pool_size, self.max_overflow)
+        return self
 
     def _adbc_entrypoint(self) -> str | None:
         """
