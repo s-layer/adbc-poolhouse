@@ -30,6 +30,7 @@ from sqlalchemy.util import queue as sqla_queue
 
 from adbc_poolhouse._driver_api import create_adbc_connection
 from adbc_poolhouse._exceptions import PoolClosedError
+from adbc_poolhouse._tuning import check_pool_tuning
 
 if TYPE_CHECKING:
     import collections.abc
@@ -188,6 +189,10 @@ def _resolve_tuning(
     keyword arguments and environment variables (e.g. `SNOWFLAKE_POOL_SIZE`). The
     hardcoded defaults are the final fallback for the raw driver paths, which have no
     config object.
+
+    Raises:
+        ConfigurationError: If a resolved value is out of range (see
+            `adbc_poolhouse._tuning.check_pool_tuning`).
     """
 
     def pick(explicit: int | bool | None, field: str) -> int | bool:
@@ -197,13 +202,40 @@ def _resolve_tuning(
             return getattr(config, field, _TUNING_DEFAULTS[field])
         return _TUNING_DEFAULTS[field]
 
-    return (
+    resolved = (
         int(pick(pool_size, "pool_size")),
         int(pick(max_overflow, "max_overflow")),
         int(pick(timeout, "timeout")),
         int(pick(recycle, "recycle")),
-        bool(pick(pre_ping, "pre_ping")),
     )
+    # The configs check their own fields, but an explicit keyword, a raw-driver
+    # call and a third-party protocol config reach here unchecked.
+    check_pool_tuning(*resolved)
+    return (*resolved, bool(pick(pre_ping, "pre_ping")))
+
+
+def _check_source_args(
+    config: WarehouseConfig | None,
+    driver_path: str | None,
+    db_kwargs: dict[str, str] | None,
+    entrypoint: str | None,
+    dbapi_module: str | None,
+) -> None:
+    """
+    Reject a mix of connection sources, before any tuning check.
+
+    The sync and async factories both call this first, so the same misuse raises the
+    same `TypeError` whatever else is wrong with the call.
+    """
+    if driver_path is not None and dbapi_module is not None:
+        raise TypeError("create_pool() accepts driver_path or dbapi_module, not both")
+    if config is not None and any(
+        arg is not None for arg in (driver_path, dbapi_module, db_kwargs, entrypoint)
+    ):
+        raise TypeError(
+            "create_pool() accepts a config or raw driver arguments, not both: "
+            "drop driver_path, dbapi_module, db_kwargs and entrypoint when passing a config"
+        )
 
 
 def _create_pool_impl(
@@ -219,15 +251,7 @@ def _create_pool_impl(
     pre_ping: bool | None,
 ) -> sqlalchemy.pool.QueuePool:
     """Internal: create pool from either config or raw driver args."""
-    if driver_path is not None and dbapi_module is not None:
-        raise TypeError("create_pool() accepts driver_path or dbapi_module, not both")
-    if config is not None and any(
-        arg is not None for arg in (driver_path, dbapi_module, db_kwargs, entrypoint)
-    ):
-        raise TypeError(
-            "create_pool() accepts a config or raw driver arguments, not both: "
-            "drop driver_path, dbapi_module, db_kwargs and entrypoint when passing a config"
-        )
+    _check_source_args(config, driver_path, db_kwargs, entrypoint, dbapi_module)
 
     pool_size, max_overflow, timeout, recycle, pre_ping = _resolve_tuning(
         config, pool_size, max_overflow, timeout, recycle, pre_ping
@@ -428,12 +452,12 @@ def create_pool(
             arguments and environment variables such as ``DUCKDB_POOL_SIZE``);
             passing a value here overrides the config. The raw driver paths, which
             have no config, fall back to 5.
-        max_overflow: Extra connections allowed above pool_size. Same precedence as
-            ``pool_size`` (config field, then 5's counterpart 3 for raw paths).
-        timeout: Seconds to wait for a connection before raising. Config field, or
-            30 for the raw paths.
-        recycle: Seconds before a connection is recycled. Config field, or 3600 for
-            the raw paths.
+        max_overflow: Extra connections allowed above pool_size; -1 means no limit.
+            Same precedence as ``pool_size`` (config field, then 3 for raw paths).
+        timeout: Seconds to wait for a connection before raising; 0 raises at once
+            when the pool is exhausted. Config field, or 30 for the raw paths.
+        recycle: Seconds before a connection is recycled; -1 never recycles.
+            Config field, or 3600 for the raw paths.
         pre_ping: Whether to ping connections before checkout. Config field, or
             False for the raw paths. Pre-ping does not function on a standalone
             QueuePool without a SQLAlchemy dialect; recycle is the preferred health
@@ -447,6 +471,9 @@ def create_pool(
             is provided, if both ``driver_path`` and ``dbapi_module`` are
             provided, or if ``config`` is combined with ``driver_path``,
             ``dbapi_module``, ``db_kwargs`` or ``entrypoint``.
+        ConfigurationError: If a pool tuning value is out of range: a negative
+            ``pool_size`` or ``timeout``, ``max_overflow`` below -1, ``recycle``
+            of 0 or below -1, or ``pool_size=0`` with ``max_overflow=0``.
         ImportError: If the required ADBC driver is not installed.
 
     Example:
@@ -625,6 +652,9 @@ def managed_pool(
             is provided, if both ``driver_path`` and ``dbapi_module`` are
             provided, or if ``config`` is combined with ``driver_path``,
             ``dbapi_module``, ``db_kwargs`` or ``entrypoint``.
+        ConfigurationError: If a pool tuning value is out of range: a negative
+            ``pool_size`` or ``timeout``, ``max_overflow`` below -1, ``recycle``
+            of 0 or below -1, or ``pool_size=0`` with ``max_overflow=0``.
         ImportError: If the required ADBC driver is not installed.
 
     Example:

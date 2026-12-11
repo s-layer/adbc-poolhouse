@@ -155,7 +155,8 @@ The pool-tuning fields (`pool_size`, `max_overflow`, `timeout`, `recycle`,
 `pre_ping`) are inherited from
 [`BaseWarehouseConfig`][adbc_poolhouse.BaseWarehouseConfig] and behave the same on
 this connector-backed pool as on the ADBC backends. One connector session opens per
-pooled connection, so the checkout ceiling is `pool_size + max_overflow`. Size it
+pooled connection, so the checkout ceiling is `pool_size + max_overflow` (none with
+`max_overflow=-1`). Size it
 against the Databricks warehouse's own connection limit. See
 [Pool tuning](configuration.md#pool-tuning) for the field defaults and
 [Sizing under load](configuration.md#sizing-under-load) for tuning under concurrency.

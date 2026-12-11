@@ -708,3 +708,122 @@ class TestRawDuckDBIntegration:
         finally:
             pool.dispose()
             pool._adbc_source.close()  # type: ignore[attr-defined]
+
+
+class TestPoolTuningRanges:
+    """Keyword pool tuning is checked like the config fields, before any connection opens."""
+
+    @pytest.mark.parametrize(
+        ("field", "value", "match"),
+        [
+            ("pool_size", -1, "pool_size must be >= 0"),
+            ("max_overflow", -2, "max_overflow must be >= -1"),
+            ("timeout", -1, "timeout must be >= 0"),
+            ("recycle", 0, "recycle must be -1"),
+            ("recycle", -2, "recycle must be -1"),
+        ],
+    )
+    def test_create_pool_rejects_out_of_range_keyword(
+        self, tmp_path: Path, field: str, value: int, match: str
+    ) -> None:
+        """An out-of-range keyword override raises, although the config itself is valid."""
+        cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
+        kwargs: dict[str, Any] = {field: value}
+        with pytest.raises(ConfigurationError, match=match):
+            create_pool(cfg, **kwargs)
+
+    def test_raw_driver_path_checks_tuning_before_loading_driver(self) -> None:
+        """The check runs before the driver loads, so a bad value opens nothing."""
+        with pytest.raises(ConfigurationError, match="timeout must be >= 0"):
+            create_pool(
+                driver_path="/nonexistent/driver.so",
+                db_kwargs={},
+                timeout=-5,
+            )
+
+    def test_raw_dbapi_module_checks_tuning_before_import(self) -> None:
+        with pytest.raises(ConfigurationError, match="max_overflow must be >= -1"):
+            create_pool(dbapi_module="nonexistent_module.dbapi", db_kwargs={}, max_overflow=-2)
+
+    def test_protocol_config_values_are_checked(self) -> None:
+        """
+        A third-party config that only satisfies WarehouseConfig has no validators.
+
+        Its own out-of-range field reaches the pool factory with no keyword set, so
+        the check has to run on the resolved value, not only on explicit keywords.
+        """
+
+        class ProtocolConfig:
+            pool_size = 5
+            max_overflow = 3
+            timeout = -1
+            recycle = 3600
+
+            def _adbc_entrypoint(self) -> str | None:
+                return None
+
+            def _driver_path(self) -> str:
+                return "/nonexistent/driver.so"
+
+            def _dbapi_module(self) -> str | None:
+                return None
+
+            def to_adbc_kwargs(self) -> dict[str, str]:
+                return {}
+
+        with pytest.raises(ConfigurationError, match="timeout must be >= 0"):
+            create_pool(ProtocolConfig())  # pyright: ignore[reportArgumentType]
+
+    def test_argument_mix_is_reported_before_tuning(self, tmp_path: Path) -> None:
+        """A config mixed with raw driver args raises TypeError, whatever the tuning."""
+        cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
+        with pytest.raises(TypeError, match="not both"):
+            create_pool(cfg, driver_path="x.so", max_overflow=-2)  # type: ignore[call-overload]
+
+    def test_keyword_pair_with_no_connections_is_rejected(self, tmp_path: Path) -> None:
+        """pool_size=0 with max_overflow=0 would time out on every checkout."""
+        cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
+        with pytest.raises(ConfigurationError, match="allows no connections"):
+            create_pool(cfg, pool_size=0, max_overflow=0)
+
+    def test_managed_pool_checks_keywords(self, tmp_path: Path) -> None:
+        cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
+        with (
+            pytest.raises(ConfigurationError, match="pool_size must be >= 0"),
+            managed_pool(cfg, pool_size=-1),
+        ):
+            pass
+
+    def test_timeout_zero_fails_at_once_when_exhausted(self, tmp_path: Path) -> None:
+        """timeout=0 is SQLAlchemy's fail-fast setting, so it is accepted and honoured."""
+        import sqlalchemy.exc
+
+        cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
+        pool = create_pool(cfg, pool_size=1, max_overflow=0, timeout=0)
+        try:
+            held = pool.connect()
+            with pytest.raises(sqlalchemy.exc.TimeoutError):
+                pool.connect()
+            held.close()
+        finally:
+            close_pool(pool)
+
+    def test_unlimited_overflow_goes_past_pool_size(self, tmp_path: Path) -> None:
+        """max_overflow=-1 is accepted and lets a sync pool open more than pool_size + 3."""
+        cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
+        pool = create_pool(cfg, pool_size=1, max_overflow=-1, timeout=0)
+        try:
+            held = [pool.connect() for _ in range(6)]
+            assert pool.checkedout() == 6
+            for conn in held:
+                conn.close()
+        finally:
+            close_pool(pool)
+
+    def test_recycle_off_is_accepted(self, tmp_path: Path) -> None:
+        cfg = DuckDBConfig(database=str(tmp_path / "test.db"), recycle=-1)
+        pool = create_pool(cfg)
+        try:
+            assert pool._recycle == -1  # noqa: SLF001
+        finally:
+            close_pool(pool)
