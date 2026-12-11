@@ -741,6 +741,45 @@ class TestPoolTuningRanges:
                 timeout=-5,
             )
 
+    def test_raw_dbapi_module_checks_tuning_before_import(self) -> None:
+        with pytest.raises(ConfigurationError, match="max_overflow must be >= -1"):
+            create_pool(dbapi_module="nonexistent_module.dbapi", db_kwargs={}, max_overflow=-2)
+
+    def test_protocol_config_values_are_checked(self) -> None:
+        """
+        A third-party config that only satisfies WarehouseConfig has no validators.
+
+        Its own out-of-range field reaches the pool factory with no keyword set, so
+        the check has to run on the resolved value, not only on explicit keywords.
+        """
+
+        class ProtocolConfig:
+            pool_size = 5
+            max_overflow = 3
+            timeout = -1
+            recycle = 3600
+
+            def _adbc_entrypoint(self) -> str | None:
+                return None
+
+            def _driver_path(self) -> str:
+                return "/nonexistent/driver.so"
+
+            def _dbapi_module(self) -> str | None:
+                return None
+
+            def to_adbc_kwargs(self) -> dict[str, str]:
+                return {}
+
+        with pytest.raises(ConfigurationError, match="timeout must be >= 0"):
+            create_pool(ProtocolConfig())  # pyright: ignore[reportArgumentType]
+
+    def test_argument_mix_is_reported_before_tuning(self, tmp_path: Path) -> None:
+        """A config mixed with raw driver args raises TypeError, whatever the tuning."""
+        cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
+        with pytest.raises(TypeError, match="not both"):
+            create_pool(cfg, driver_path="x.so", max_overflow=-2)  # type: ignore[call-overload]
+
     def test_keyword_pair_with_no_connections_is_rejected(self, tmp_path: Path) -> None:
         """pool_size=0 with max_overflow=0 would time out on every checkout."""
         cfg = DuckDBConfig(database=str(tmp_path / "test.db"))

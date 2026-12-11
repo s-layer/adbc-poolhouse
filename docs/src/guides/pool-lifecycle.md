@@ -47,7 +47,7 @@ with pool.connect() as conn:
 
 Do not hold a connection outside a `with` block. Connections held past the `with` block are never returned to the pool and the pool will run out of available connections once they are all checked out.
 
-`QueuePool` is thread-safe, so one pool can serve many concurrent workers: call `pool.connect()` from each request handler or worker thread and every checkout returns a distinct connection. Keep to one connection per thread. A checked-out connection should be used by a single thread at a time, never shared across concurrent tasks. The pool hands out at most `pool_size + max_overflow` connections at once; when they are all checked out, the next `pool.connect()` waits up to `timeout` seconds and then raises `sqlalchemy.exc.TimeoutError`. Size the pool against the connections you expect to be in use at the same time (see [Sizing under load](configuration.md#sizing-under-load)).
+`QueuePool` is thread-safe, so one pool can serve many concurrent workers: call `pool.connect()` from each request handler or worker thread and every checkout returns a distinct connection. Keep to one connection per thread. A checked-out connection should be used by a single thread at a time, never shared across concurrent tasks. The pool hands out at most `pool_size + max_overflow` connections at once (no limit with `max_overflow=-1`); when they are all checked out, the next `pool.connect()` waits up to `timeout` seconds and then raises `sqlalchemy.exc.TimeoutError`. Size the pool against the connections you expect to be in use at the same time (see [Sizing under load](configuration.md#sizing-under-load)).
 
 !!! warning "This pool is synchronous"
 
@@ -150,7 +150,7 @@ A keyword passed here overrides whatever the config carries:
 pool = create_pool(config, pool_size=10, recycle=7200)
 ```
 
-Two of the five shape how the pool behaves in a long-running process. `pool_size` plus `max_overflow` is the checkout ceiling described above, so it decides when callers start waiting on `timeout`. And `recycle` is what stops a long-lived connection going stale, because `pre_ping` cannot run on the standalone `QueuePool` this library builds: setting `pre_ping=True` raises `NotImplementedError` on the first re-checkout of a pooled connection. [Keeping connections healthy with recycle](configuration.md#keeping-connections-healthy-with-recycle) covers how to pick a `recycle` value.
+Two of the five shape how the pool behaves in a long-running process. `pool_size` plus `max_overflow` is the checkout ceiling described above, so it decides when callers start waiting on `timeout` (`max_overflow=-1` removes the ceiling, so callers never wait). And `recycle` is what stops a long-lived connection going stale, because `pre_ping` cannot run on the standalone `QueuePool` this library builds: setting `pre_ping=True` raises `NotImplementedError` on the first re-checkout of a pooled connection. [Keeping connections healthy with recycle](configuration.md#keeping-connections-healthy-with-recycle) covers how to pick a `recycle` value.
 
 ## Common mistakes
 

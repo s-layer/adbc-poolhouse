@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import anyio
 import pytest
@@ -48,3 +48,35 @@ class TestAsyncPoolTuningRanges:
         cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
         with pytest.raises(ConfigurationError, match="allows no connections"):
             create_async_pool(cfg, pool_size=0, max_overflow=0)
+
+    @pytest.mark.parametrize(
+        ("field", "value", "match"),
+        [
+            ("pool_size", -1, "pool_size must be >= 0"),
+            ("max_overflow", -2, "max_overflow must be >= -1"),
+            ("timeout", -1, "timeout must be >= 0"),
+            ("recycle", 0, "recycle must be -1"),
+        ],
+    )
+    def test_async_pool_rejects_out_of_range_keyword(
+        self, tmp_path: Path, field: str, value: int, match: str
+    ) -> None:
+        cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
+        kwargs: dict[str, Any] = {field: value}
+        with pytest.raises(ConfigurationError, match=match):
+            create_async_pool(cfg, **kwargs)
+
+    def test_argument_mix_is_reported_before_tuning(self, tmp_path: Path) -> None:
+        """The async factories raise the same TypeError as the sync ones for a mix."""
+        cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
+        with pytest.raises(TypeError, match="not both"):
+            create_async_pool(cfg, driver_path="x.so", max_overflow=-1)  # type: ignore[call-overload]
+
+        async def main() -> None:
+            async with managed_async_pool(  # type: ignore[call-overload]
+                cfg, driver_path="x.so", max_overflow=-1
+            ):
+                pass
+
+        with pytest.raises(TypeError, match="not both"):
+            anyio.run(main)

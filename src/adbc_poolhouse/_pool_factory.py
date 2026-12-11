@@ -214,6 +214,30 @@ def _resolve_tuning(
     return (*resolved, bool(pick(pre_ping, "pre_ping")))
 
 
+def _check_source_args(
+    config: WarehouseConfig | None,
+    driver_path: str | None,
+    db_kwargs: dict[str, str] | None,
+    entrypoint: str | None,
+    dbapi_module: str | None,
+) -> None:
+    """
+    Reject a mix of connection sources, before any tuning check.
+
+    The sync and async factories both call this first, so the same misuse raises the
+    same `TypeError` whatever else is wrong with the call.
+    """
+    if driver_path is not None and dbapi_module is not None:
+        raise TypeError("create_pool() accepts driver_path or dbapi_module, not both")
+    if config is not None and any(
+        arg is not None for arg in (driver_path, dbapi_module, db_kwargs, entrypoint)
+    ):
+        raise TypeError(
+            "create_pool() accepts a config or raw driver arguments, not both: "
+            "drop driver_path, dbapi_module, db_kwargs and entrypoint when passing a config"
+        )
+
+
 def _create_pool_impl(
     config: WarehouseConfig | None,
     driver_path: str | None,
@@ -227,15 +251,7 @@ def _create_pool_impl(
     pre_ping: bool | None,
 ) -> sqlalchemy.pool.QueuePool:
     """Internal: create pool from either config or raw driver args."""
-    if driver_path is not None and dbapi_module is not None:
-        raise TypeError("create_pool() accepts driver_path or dbapi_module, not both")
-    if config is not None and any(
-        arg is not None for arg in (driver_path, dbapi_module, db_kwargs, entrypoint)
-    ):
-        raise TypeError(
-            "create_pool() accepts a config or raw driver arguments, not both: "
-            "drop driver_path, dbapi_module, db_kwargs and entrypoint when passing a config"
-        )
+    _check_source_args(config, driver_path, db_kwargs, entrypoint, dbapi_module)
 
     pool_size, max_overflow, timeout, recycle, pre_ping = _resolve_tuning(
         config, pool_size, max_overflow, timeout, recycle, pre_ping

@@ -18,7 +18,11 @@ import contextlib
 from typing import TYPE_CHECKING, overload
 
 from adbc_poolhouse._async._pool import AsyncPool
-from adbc_poolhouse._pool_factory import _create_pool_impl, _resolve_tuning
+from adbc_poolhouse._pool_factory import (
+    _check_source_args,
+    _create_pool_impl,
+    _resolve_tuning,
+)
 from adbc_poolhouse._tuning import check_async_bounded
 
 if TYPE_CHECKING:
@@ -156,6 +160,7 @@ def create_async_pool(
         anyio.run(main)
         ```
     """
+    _check_source_args(config, driver_path, db_kwargs, entrypoint, dbapi_module)
     r_pool_size, r_max_overflow, r_timeout, r_recycle, r_pre_ping = _resolve_tuning(
         config, pool_size, max_overflow, timeout, recycle, pre_ping
     )
@@ -321,6 +326,7 @@ async def managed_async_pool(
                 await cur.execute("SELECT 42")
         ```
     """
+    _check_source_args(config, driver_path, db_kwargs, entrypoint, dbapi_module)
     r_pool_size, r_max_overflow, r_timeout, r_recycle, r_pre_ping = _resolve_tuning(
         config, pool_size, max_overflow, timeout, recycle, pre_ping
     )

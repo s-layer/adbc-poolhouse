@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from adbc_poolhouse import DuckDBConfig, SQLiteConfig
 from adbc_poolhouse._base_config import BaseWarehouseConfig, WarehouseConfig
-from tests._configs import CONFIG_CLASSES, ENV_PREFIXES
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from tests._configs import CONFIG_CLASSES, ENV_PREFIXES, minimal_kwargs
 
 
 class TestWarehouseConfigProtocol:
@@ -94,68 +90,32 @@ _SQLALCHEMY_SPECIAL_VALUES = [
 
 
 @pytest.mark.parametrize("config_cls", CONFIG_CLASSES, ids=lambda c: c.__name__)
+def test_every_config_constructs_from_minimal_kwargs(
+    config_cls: type[BaseWarehouseConfig],
+) -> None:
+    """The fixture the tests below build on: a new config class needs an entry."""
+    config_cls(**minimal_kwargs(config_cls))
+
+
+@pytest.mark.parametrize("config_cls", CONFIG_CLASSES, ids=lambda c: c.__name__)
 @pytest.mark.parametrize(("field", "value"), _SQLALCHEMY_SPECIAL_VALUES)
 def test_every_config_accepts_sqlalchemy_special_values(
     config_cls: type[BaseWarehouseConfig], field: str, value: int
 ) -> None:
-    """
-    Values with a meaning in ``QueuePool`` pass the pool-tuning check on every config.
-
-    Configs with other required fields still fail validation here, so the check is
-    that no error is reported for the tuning field itself.
-    """
-    kwargs: dict[str, Any] = {field: value}
-    if config_cls.__name__ == "SQLiteConfig" and field == "pool_size":
-        # In-memory SQLite allows only pool_size=1 (see test_configs).
-        kwargs["database"] = "/tmp/pool.db"
-    try:
-        config = config_cls(**kwargs)
-    except ValidationError as exc:
-        errors = [
-            e for e in exc.errors() if e["loc"] == (field,) or "allows no connections" in e["msg"]
-        ]
-        assert errors == [], errors
-    else:
-        assert getattr(config, field) == value
-
-
-def _duckdb(pool_size: int, max_overflow: int) -> BaseWarehouseConfig:
-    return DuckDBConfig(pool_size=pool_size, max_overflow=max_overflow)
-
-
-def _sqlite_file(pool_size: int, max_overflow: int) -> BaseWarehouseConfig:
-    return SQLiteConfig(database="/tmp/pool.db", pool_size=pool_size, max_overflow=max_overflow)
-
-
-@pytest.mark.parametrize(
-    "build", [_duckdb, _sqlite_file], ids=["DuckDBConfig", "SQLiteConfig-file"]
-)
-def test_config_rejects_a_pool_with_no_connections(
-    build: Callable[[int, int], BaseWarehouseConfig],
-) -> None:
-    """``pool_size=0`` with ``max_overflow=0`` could never open a connection."""
-    with pytest.raises(ValidationError, match="allows no connections"):
-        build(0, 0)
-    assert build(0, 1).pool_size == 0
-    assert build(1, 0).max_overflow == 0
+    """Values with a meaning in ``QueuePool`` pass every field and model validator."""
+    config = config_cls(**minimal_kwargs(config_cls, **{field: value}))
+    assert getattr(config, field) == value
 
 
 @pytest.mark.parametrize("config_cls", CONFIG_CLASSES, ids=lambda c: c.__name__)
-def test_every_config_runs_the_pool_capacity_check(
+def test_every_config_rejects_a_pool_with_no_connections(
     config_cls: type[BaseWarehouseConfig],
 ) -> None:
-    """
-    Every config inherits the capacity check.
-
-    Most configs need warehouse fields before their model validators run, so the
-    check is shown to fire on two that don't (above) and shown inherited here.
-    """
-    validators = config_cls.__pydantic_decorators__.model_validators
-    assert "_check_pool_capacity" in validators
-    assert (
-        validators["_check_pool_capacity"].func
-        is BaseWarehouseConfig.__pydantic_decorators__.model_validators["_check_pool_capacity"].func
-    )
+    """``pool_size=0`` with ``max_overflow=0`` could never open a connection."""
+    with pytest.raises(ValidationError, match="allows no connections"):
+        config_cls(**minimal_kwargs(config_cls, pool_size=0, max_overflow=0))
+    assert config_cls(**minimal_kwargs(config_cls, pool_size=0, max_overflow=1)).pool_size == 0
+    assert config_cls(**minimal_kwargs(config_cls, pool_size=1, max_overflow=0)).max_overflow == 0
 
 
 @pytest.mark.parametrize("config_cls", CONFIG_CLASSES, ids=lambda c: c.__name__)
