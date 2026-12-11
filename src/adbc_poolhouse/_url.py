@@ -44,7 +44,8 @@ def build_url(
             netloc += ":" + quote(password, safe="")
         netloc += "@"
     if host is not None:
-        netloc += f"[{host}]" if _is_ipv6(host) else host
+        # RFC 6874: a zone ID's "%" is written "%25" inside the brackets.
+        netloc += f"[{host.replace('%', '%25')}]" if _is_ipv6(host) else host
     if port is not None:
         netloc += f":{port}"
     url = f"{scheme}://{netloc}{path}"

@@ -208,6 +208,11 @@ class TestPostgreSQLToAdbcKwargs:
         result = PostgreSQLConfig(host="::1", port=5433).to_adbc_kwargs()
         assert result == {"uri": "postgresql://[::1]:5433"}
 
+    def test_ipv6_zone_id_is_percent_encoded(self) -> None:
+        """A scoped address's ``%`` is written ``%25``, so libpq can percent-decode the host."""
+        result = PostgreSQLConfig(host="fe80::1%eth0", port=5432).to_adbc_kwargs()
+        assert result == {"uri": "postgresql://[fe80::1%25eth0]:5432"}
+
     @pytest.mark.parametrize(
         ("host", "expected"),
         [
