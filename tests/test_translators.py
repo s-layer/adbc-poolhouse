@@ -43,17 +43,6 @@ class TestDuckDBToAdbcKwargs:
         result = DuckDBConfig(database="/tmp/test.db", read_only=True).to_adbc_kwargs()
         assert result == {"path": "/tmp/test.db", "access_mode": "READ_ONLY"}
 
-    def test_read_only_false_omitted(self) -> None:
-        """read_only=False (default) does not emit 'access_mode' via to_adbc_kwargs()."""
-        result = DuckDBConfig(database="/tmp/test.db", read_only=False).to_adbc_kwargs()
-        assert "access_mode" not in result
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields (pool_size, max_overflow, timeout, recycle) excluded."""
-        result = DuckDBConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
-
 
 class TestSnowflakeToAdbcKwargs:
     """Unit tests for SnowflakeConfig.to_adbc_kwargs() method."""
@@ -89,12 +78,6 @@ class TestSnowflakeToAdbcKwargs:
         key_path = Path("/tmp/key.pem")
         result = SnowflakeConfig(account="a", private_key_path=key_path).to_adbc_kwargs()
         assert result["adbc.snowflake.sql.client_option.jwt_private_key"] == "/tmp/key.pem"
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields (pool_size, max_overflow, timeout, recycle) excluded."""
-        result = SnowflakeConfig(account="a").to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
     def test_oauth_token(self) -> None:
         """oauth_token SecretStr extracted via to_adbc_kwargs()."""
@@ -132,12 +115,6 @@ class TestBigQueryToAdbcKwargs:
         )
         result = config.to_adbc_kwargs()
         assert result["adbc.bigquery.sql.auth_credentials"] == "/path/to/creds.json"
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = BigQueryConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
 
 class TestPostgreSQLToAdbcKwargs:
@@ -226,12 +203,6 @@ class TestPostgreSQLToAdbcKwargs:
         result = PostgreSQLConfig(host="::1", port=5433).to_adbc_kwargs()
         assert result == {"uri": "postgresql://[::1]:5433"}
 
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = PostgreSQLConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
-
 
 class TestFlightSQLToAdbcKwargs:
     """Unit tests for FlightSQLConfig.to_adbc_kwargs() method."""
@@ -262,12 +233,6 @@ class TestFlightSQLToAdbcKwargs:
         ).to_adbc_kwargs()
         assert result["username"] == "user"
         assert result["password"] == "pass"  # pragma: allowlist secret
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = FlightSQLConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
     def test_all_optional_fields(self) -> None:
         """All optional fields are included when set via to_adbc_kwargs()."""
@@ -338,15 +303,6 @@ class TestDatabricksToAdbcKwargs:
         result = config.to_adbc_kwargs()
         expected = "databricks://token:dapitoken@adb-xxx.azuredatabricks.net:443/sql/1.0/warehouses/abc123"  # pragma: allowlist secret  # noqa: E501
         assert result == {"uri": expected}
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        config = DatabricksConfig(
-            uri=SecretStr("databricks://host/catalog")  # pragma: allowlist secret
-        )
-        result = config.to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
 
 class TestRedshiftToAdbcKwargs:
@@ -422,12 +378,6 @@ class TestRedshiftToAdbcKwargs:
         ).to_adbc_kwargs()
         assert result["aws_secret_access_key"] == "mysecretkey"  # pragma: allowlist secret
 
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = RedshiftConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
-
 
 class TestTrinoToAdbcKwargs:
     """Unit tests for TrinoConfig.to_adbc_kwargs() method."""
@@ -481,12 +431,6 @@ class TestTrinoToAdbcKwargs:
         assert result["ssl_verify"] == "false"
         assert result["source"] == "my-app"
 
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = TrinoConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
-
 
 class TestMSSQLToAdbcKwargs:
     """Unit tests for MSSQLConfig.to_adbc_kwargs() method."""
@@ -530,12 +474,6 @@ class TestMSSQLToAdbcKwargs:
         assert result["trustServerCertificate"] == "true"
         assert result["connectionTimeout"] == "30"
         assert result["fedauth"] == "ActiveDirectoryMsi"
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = MSSQLConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
 
 class TestMySQLToAdbcKwargs:
@@ -590,13 +528,6 @@ class TestMySQLToAdbcKwargs:
         result = config.to_adbc_kwargs()
         assert list(result.keys()) == ["uri"]
 
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        config = MySQLConfig(host="h", user="u", database="db")
-        result = config.to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
-
 
 class TestSQLiteToAdbcKwargs:
     """Unit tests for SQLiteConfig.to_adbc_kwargs() method."""
@@ -615,12 +546,6 @@ class TestSQLiteToAdbcKwargs:
         """to_adbc_kwargs() returns exactly one key ('uri')."""
         result = SQLiteConfig().to_adbc_kwargs()
         assert list(result.keys()) == ["uri"]
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        result = SQLiteConfig().to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result
 
 
 class TestClickHouseToAdbcKwargs:
@@ -688,10 +613,3 @@ class TestClickHouseToAdbcKwargs:
         result = config.to_adbc_kwargs()
         assert "username" in result
         assert "user" not in result
-
-    def test_no_pool_fields_in_output(self) -> None:
-        """Pool tuning fields excluded from to_adbc_kwargs() output."""
-        config = ClickHouseConfig(host="h", username="u")
-        result = config.to_adbc_kwargs()
-        for key in ("pool_size", "max_overflow", "timeout", "recycle"):
-            assert key not in result

@@ -8,23 +8,11 @@ import pytest
 from pydantic import ValidationError
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig, WarehouseConfig
-from tests._configs import CONFIG_CLASSES
+from tests._configs import CONFIG_CLASSES, ENV_PREFIXES
 
 
 class TestWarehouseConfigProtocol:
-    """Verify WarehouseConfig Protocol declares expected methods."""
-
-    def test_protocol_has_to_adbc_kwargs(self) -> None:
-        """WarehouseConfig Protocol declares to_adbc_kwargs() method."""
-        assert hasattr(WarehouseConfig, "to_adbc_kwargs")
-
-    def test_protocol_has_driver_path(self) -> None:
-        """WarehouseConfig Protocol declares _driver_path() method."""
-        assert hasattr(WarehouseConfig, "_driver_path")
-
-    def test_protocol_has_dbapi_module(self) -> None:
-        """WarehouseConfig Protocol declares _dbapi_module() method."""
-        assert hasattr(WarehouseConfig, "_dbapi_module")
+    """A class need not inherit BaseWarehouseConfig to be a WarehouseConfig."""
 
     def test_concrete_class_satisfies_protocol(self) -> None:
         """A concrete class with all required methods satisfies WarehouseConfig Protocol."""
@@ -82,3 +70,30 @@ def test_every_config_rejects_out_of_range_pool_tuning(
     errors = [e for e in exc_info.value.errors() if e["loc"] == (field,)]
     assert errors, exc_info.value
     assert str(value) in errors[0]["msg"]
+
+
+@pytest.mark.parametrize("config_cls", CONFIG_CLASSES, ids=lambda c: c.__name__)
+def test_pool_tuning_loads_from_own_env_prefix_only(
+    config_cls: type[BaseWarehouseConfig], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Each config reads pool tuning from its own env prefix, and no other.
+
+    An out-of-range value is used so the read shows up as a validation error even on
+    configs whose other required fields are unset.
+    """
+    own_prefix = str(config_cls.model_config.get("env_prefix"))
+    for prefix in ENV_PREFIXES:
+        if prefix != own_prefix:
+            monkeypatch.setenv(f"{prefix}POOL_SIZE", "0")
+
+    def pool_size_errors() -> list[object]:
+        try:
+            config_cls()  # pyright: ignore[reportCallIssue]
+        except ValidationError as exc:
+            return [e for e in exc.errors() if e["loc"] == ("pool_size",)]
+        return []
+
+    assert pool_size_errors() == [], "another config's prefix leaked into this one"
+    monkeypatch.setenv(f"{own_prefix}POOL_SIZE", "0")
+    assert pool_size_errors() != [], f"{own_prefix}POOL_SIZE was not read"

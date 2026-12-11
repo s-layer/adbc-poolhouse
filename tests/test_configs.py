@@ -7,7 +7,6 @@ import pytest
 from pydantic import SecretStr, ValidationError
 
 from adbc_poolhouse import (
-    BaseWarehouseConfig,
     BigQueryConfig,
     ClickHouseConfig,
     DatabricksConfig,
@@ -22,18 +21,7 @@ from adbc_poolhouse import (
     SnowflakeConfig,
     SQLiteConfig,
     TrinoConfig,
-    WarehouseConfig,
 )
-
-
-class TestBaseWarehouseConfig:
-    def test_pool_tuning_defaults(self) -> None:
-        """Base class pool tuning defaults are inherited by all concrete configs."""
-        assert BaseWarehouseConfig.model_fields["pool_size"].default == 5
-        assert BaseWarehouseConfig.model_fields["max_overflow"].default == 3
-        assert BaseWarehouseConfig.model_fields["timeout"].default == 30
-        assert BaseWarehouseConfig.model_fields["recycle"].default == 3600
-        assert BaseWarehouseConfig.model_fields["pre_ping"].default is False
 
 
 class TestDuckDBConfig:
@@ -76,22 +64,6 @@ class TestDuckDBConfig:
         monkeypatch.setenv("DUCKDB_DATABASE", "/tmp/test.duckdb")
         assert DuckDBConfig().pool_size == 5
 
-    def test_env_prefix_pool_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DUCKDB_POOL_SIZE", "8")
-        monkeypatch.setenv("DUCKDB_DATABASE", "/tmp/test.duckdb")
-        d = DuckDBConfig()
-        assert d.pool_size == 8
-
-    def test_env_prefix_isolation(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DUCKDB_POOL_SIZE", "8")
-        monkeypatch.setenv("DUCKDB_DATABASE", "/tmp/test.duckdb")
-        monkeypatch.setenv("SNOWFLAKE_POOL_SIZE", "3")
-        d = DuckDBConfig()
-        assert d.pool_size == 8  # SNOWFLAKE_ prefix does not affect DuckDB
-
-    def test_warehouse_config_protocol(self) -> None:
-        assert isinstance(DuckDBConfig(), WarehouseConfig)
-
 
 class TestSnowflakeConfig:
     def test_basic_construction(self) -> None:
@@ -127,21 +99,6 @@ class TestSnowflakeConfig:
         assert s.password is not None
         assert s.password.get_secret_value() == "supersecret"
 
-    def test_env_prefix_account(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SNOWFLAKE_ACCOUNT", "envaccount")
-        s = SnowflakeConfig()  # type: ignore[call-arg]
-        assert s.account == "envaccount"
-
-    def test_env_prefix_pool_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SNOWFLAKE_ACCOUNT", "x")
-        monkeypatch.setenv("SNOWFLAKE_POOL_SIZE", "3")
-        monkeypatch.setenv("DUCKDB_POOL_SIZE", "10")
-        s = SnowflakeConfig()  # type: ignore[call-arg]
-        assert s.pool_size == 3  # DUCKDB_ prefix does not affect Snowflake
-
-    def test_warehouse_config_protocol(self) -> None:
-        assert isinstance(SnowflakeConfig(account="x"), WarehouseConfig)
-
 
 class TestApacheBackendConfigs:
     """Smoke tests for BigQuery, PostgreSQL, FlightSQL."""
@@ -149,31 +106,16 @@ class TestApacheBackendConfigs:
     def test_bigquery_default_construction(self) -> None:
         bq = BigQueryConfig()
         assert bq.pool_size == 5
-        assert isinstance(bq, WarehouseConfig)
 
     def test_postgresql_default_construction(self) -> None:
         pg = PostgreSQLConfig()
         assert pg.pool_size == 5
         assert pg.use_copy is True
-        assert isinstance(pg, WarehouseConfig)
 
     def test_flightsql_default_construction(self) -> None:
         f = FlightSQLConfig()
         assert f.pool_size == 5
         assert f.tls_skip_verify is False
-        assert isinstance(f, WarehouseConfig)
-
-    def test_env_prefix_isolation_bigquery(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("BIGQUERY_POOL_SIZE", "7")
-        monkeypatch.setenv("DUCKDB_POOL_SIZE", "2")
-        bq = BigQueryConfig()
-        assert bq.pool_size == 7
-
-    def test_flightsql_env_prefix_pool_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """FLIGHTSQL_POOL_SIZE env var sets pool_size via env_prefix."""
-        monkeypatch.setenv("FLIGHTSQL_POOL_SIZE", "6")
-        f = FlightSQLConfig()
-        assert f.pool_size == 6
 
 
 class TestPostgreSQLConfig:
@@ -186,7 +128,6 @@ class TestPostgreSQLConfig:
         assert c.user == "me"
         assert c.database == "mydb"
         assert c.port is None
-        assert isinstance(c, WarehouseConfig)
 
     def test_password_is_secret_str(self) -> None:
         """Password field is SecretStr — repr does not expose value."""
@@ -197,22 +138,6 @@ class TestPostgreSQLConfig:
             database="mydb",
         )
         assert "hunter2" not in repr(c)
-
-    def test_env_prefix_loads_host(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """POSTGRESQL_HOST, POSTGRESQL_USER, POSTGRESQL_DATABASE load via env_prefix."""
-        monkeypatch.setenv("POSTGRESQL_HOST", "envhost")
-        monkeypatch.setenv("POSTGRESQL_USER", "envuser")
-        monkeypatch.setenv("POSTGRESQL_DATABASE", "envdb")
-        c = PostgreSQLConfig()
-        assert c.host == "envhost"
-        assert c.user == "envuser"
-        assert c.database == "envdb"
-
-    def test_env_prefix_pool_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """POSTGRESQL_POOL_SIZE env var sets pool_size via env_prefix."""
-        monkeypatch.setenv("POSTGRESQL_POOL_SIZE", "7")
-        c = PostgreSQLConfig()
-        assert c.pool_size == 7
 
 
 class TestFoundryBackendConfigs:
@@ -229,7 +154,6 @@ class TestFoundryBackendConfigs:
             uri=SecretStr("databricks://token:dapi@host:443/sql/1.0/warehouses/abc")
         )  # pragma: allowlist secret
         assert db.pool_size == 5
-        assert isinstance(db, WarehouseConfig)
 
     def test_databricks_token_is_secret_str(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("DATABRICKS_HOST", "adb-xxx.azuredatabricks.net")
@@ -326,18 +250,15 @@ class TestFoundryBackendConfigs:
     def test_redshift_default_construction(self) -> None:
         rs = RedshiftConfig()
         assert rs.pool_size == 5
-        assert isinstance(rs, WarehouseConfig)
 
     def test_trino_default_construction(self) -> None:
         t = TrinoConfig()
         assert t.ssl is True
         assert t.ssl_verify is True
-        assert isinstance(t, WarehouseConfig)
 
     def test_mssql_default_construction(self) -> None:
         m = MSSQLConfig()
         assert m.trust_server_certificate is False
-        assert isinstance(m, WarehouseConfig)
 
 
 class TestSQLiteConfig:
@@ -366,27 +287,6 @@ class TestSQLiteConfig:
         s = SQLiteConfig(database="/tmp/x.db")
         assert s.pool_size == 5
 
-    def test_env_prefix_database(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SQLITE_DATABASE", "/tmp/envtest.db")
-        s = SQLiteConfig()
-        assert s.database == "/tmp/envtest.db"
-
-    def test_env_prefix_pool_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SQLITE_POOL_SIZE", "8")
-        monkeypatch.setenv("SQLITE_DATABASE", "/tmp/test.db")
-        s = SQLiteConfig()
-        assert s.pool_size == 8
-
-    def test_env_prefix_isolation(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SQLITE_POOL_SIZE", "8")
-        monkeypatch.setenv("SQLITE_DATABASE", "/tmp/test.db")
-        monkeypatch.setenv("DUCKDB_POOL_SIZE", "3")
-        s = SQLiteConfig()
-        assert s.pool_size == 8  # DUCKDB_ prefix does not affect SQLite
-
-    def test_warehouse_config_protocol(self) -> None:
-        assert isinstance(SQLiteConfig(), WarehouseConfig)
-
 
 class TestMySQLConfig:
     """Unit tests for MySQLConfig — connection validation and env prefix."""
@@ -400,14 +300,12 @@ class TestMySQLConfig:
         """MySQLConfig with uri= constructs successfully."""
         c = MySQLConfig(uri=SecretStr("mysql://user:pass@host:3306/db"))  # pragma: allowlist secret
         assert c.uri is not None
-        assert isinstance(c, WarehouseConfig)
 
     def test_decomposed_no_password(self) -> None:
         """MySQLConfig with host/user/database and no password constructs."""
         c = MySQLConfig(host="localhost", user="root", database="demo")
         assert c.password is None
         assert c.port == 3306
-        assert isinstance(c, WarehouseConfig)
 
     def test_decomposed_with_password(self) -> None:
         """MySQLConfig with host/user/database/password constructs."""
@@ -418,7 +316,6 @@ class TestMySQLConfig:
             database="demo",
         )
         assert c.password is not None
-        assert isinstance(c, WarehouseConfig)
 
     def test_host_only_raises(self) -> None:
         """MySQLConfig(host=...) with missing user and database raises ValidationError."""
@@ -445,25 +342,6 @@ class TestMySQLConfig:
         )
         assert "hunter2" not in repr(c)
 
-    def test_env_prefix_loads_host(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """MYSQL_HOST, MYSQL_USER, MYSQL_DATABASE env vars load via env_prefix."""
-        monkeypatch.setenv("MYSQL_HOST", "envhost")
-        monkeypatch.setenv("MYSQL_USER", "envuser")
-        monkeypatch.setenv("MYSQL_DATABASE", "envdb")
-        c = MySQLConfig()
-        assert c.host == "envhost"
-        assert c.user == "envuser"
-        assert c.database == "envdb"
-
-    def test_env_prefix_pool_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """MYSQL_POOL_SIZE env var sets pool_size via env_prefix."""
-        monkeypatch.setenv("MYSQL_HOST", "h")
-        monkeypatch.setenv("MYSQL_USER", "u")
-        monkeypatch.setenv("MYSQL_DATABASE", "db")
-        monkeypatch.setenv("MYSQL_POOL_SIZE", "7")
-        c = MySQLConfig()
-        assert c.pool_size == 7
-
 
 class TestRedshiftConfig:
     """Unit tests for RedshiftConfig — individual fields, SecretStr, and env prefix."""
@@ -472,7 +350,6 @@ class TestRedshiftConfig:
         """RedshiftConfig with uri= constructs successfully."""
         c = RedshiftConfig(uri="redshift://host:5439/mydb")
         assert c.uri == "redshift://host:5439/mydb"
-        assert isinstance(c, WarehouseConfig)
 
     def test_individual_fields_construct(self) -> None:
         """RedshiftConfig with host/user/database constructs correctly."""
@@ -481,7 +358,6 @@ class TestRedshiftConfig:
         assert c.user == "admin"
         assert c.database == "analytics"
         assert c.port is None
-        assert isinstance(c, WarehouseConfig)
 
     def test_password_is_secret_str(self) -> None:
         """Password field is SecretStr — repr does not expose value."""
@@ -503,22 +379,6 @@ class TestRedshiftConfig:
         )
         assert "wJalrXUtnFEMI" not in repr(c)
 
-    def test_env_prefix_loads_connection_fields(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """REDSHIFT_HOST, REDSHIFT_USER, REDSHIFT_DATABASE load via env_prefix."""
-        monkeypatch.setenv("REDSHIFT_HOST", "envhost")
-        monkeypatch.setenv("REDSHIFT_USER", "envuser")
-        monkeypatch.setenv("REDSHIFT_DATABASE", "envdb")
-        c = RedshiftConfig()
-        assert c.host == "envhost"
-        assert c.user == "envuser"
-        assert c.database == "envdb"
-
-    def test_env_prefix_pool_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """REDSHIFT_POOL_SIZE env var sets pool_size via env_prefix."""
-        monkeypatch.setenv("REDSHIFT_POOL_SIZE", "4")
-        c = RedshiftConfig()
-        assert c.pool_size == 4
-
 
 class TestTrinoConfig:
     """Unit tests for TrinoConfig — URI mode, SecretStr, schema alias, and env prefix."""
@@ -527,7 +387,6 @@ class TestTrinoConfig:
         """TrinoConfig with uri= constructs successfully."""
         c = TrinoConfig(uri="trino://user@host:8080/catalog")
         assert c.uri == "trino://user@host:8080/catalog"
-        assert isinstance(c, WarehouseConfig)
 
     def test_password_is_secret_str(self) -> None:
         """Password field is SecretStr — repr does not expose value."""
@@ -539,18 +398,6 @@ class TestTrinoConfig:
         c = TrinoConfig.model_validate({"schema": "PUBLIC"})
         assert c.schema_ == "PUBLIC"
 
-    def test_env_prefix_loads_host(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """TRINO_HOST env var loads via env_prefix."""
-        monkeypatch.setenv("TRINO_HOST", "trino-host")
-        c = TrinoConfig()
-        assert c.host == "trino-host"
-
-    def test_env_prefix_pool_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """TRINO_POOL_SIZE env var sets pool_size via env_prefix."""
-        monkeypatch.setenv("TRINO_POOL_SIZE", "9")
-        c = TrinoConfig()
-        assert c.pool_size == 9
-
 
 class TestMSSQLConfig:
     """Unit tests for MSSQLConfig — URI mode, SecretStr, and env prefix."""
@@ -559,7 +406,6 @@ class TestMSSQLConfig:
         """MSSQLConfig with uri= constructs successfully."""
         c = MSSQLConfig(uri="mssql://user:pass@host/mydb")  # pragma: allowlist secret
         assert c.uri == "mssql://user:pass@host/mydb"  # pragma: allowlist secret
-        assert isinstance(c, WarehouseConfig)
 
     def test_password_is_secret_str(self) -> None:
         """Password field is SecretStr — repr does not expose value."""
@@ -569,18 +415,6 @@ class TestMSSQLConfig:
             password=SecretStr("hunter2"),  # pragma: allowlist secret
         )
         assert "hunter2" not in repr(c)
-
-    def test_env_prefix_loads_host(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """MSSQL_HOST env var loads via env_prefix."""
-        monkeypatch.setenv("MSSQL_HOST", "sql-host")
-        c = MSSQLConfig()
-        assert c.host == "sql-host"
-
-    def test_env_prefix_pool_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """MSSQL_POOL_SIZE env var sets pool_size via env_prefix."""
-        monkeypatch.setenv("MSSQL_POOL_SIZE", "12")
-        c = MSSQLConfig()
-        assert c.pool_size == 12
 
 
 class TestClickHouseConfig:
@@ -597,7 +431,6 @@ class TestClickHouseConfig:
             uri=SecretStr("http://user:pass@localhost:8123/db")
         )  # pragma: allowlist secret
         assert c.uri is not None
-        assert isinstance(c, WarehouseConfig)
 
     def test_decomposed_host_and_username(self) -> None:
         """ClickHouseConfig with host and username constructs — database is optional."""
@@ -606,7 +439,6 @@ class TestClickHouseConfig:
         assert c.username == "default"
         assert c.database is None
         assert c.port == 8123
-        assert isinstance(c, WarehouseConfig)
 
     def test_host_only_raises(self) -> None:
         """ClickHouseConfig(host=...) without username raises ValidationError."""
@@ -653,22 +485,6 @@ class TestClickHouseConfig:
         c = ClickHouseConfig(host="h", username="u", database="mydb")
         assert c.database == "mydb"
 
-    def test_env_prefix_loads_host(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """CLICKHOUSE_HOST, CLICKHOUSE_USERNAME env vars load via env_prefix."""
-        monkeypatch.setenv("CLICKHOUSE_HOST", "envhost")
-        monkeypatch.setenv("CLICKHOUSE_USERNAME", "envuser")
-        c = ClickHouseConfig()
-        assert c.host == "envhost"
-        assert c.username == "envuser"
-
-    def test_env_prefix_pool_size(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """CLICKHOUSE_POOL_SIZE env var sets pool_size via env_prefix."""
-        monkeypatch.setenv("CLICKHOUSE_HOST", "h")
-        monkeypatch.setenv("CLICKHOUSE_USERNAME", "u")
-        monkeypatch.setenv("CLICKHOUSE_POOL_SIZE", "7")
-        c = ClickHouseConfig()
-        assert c.pool_size == 7
-
 
 class TestQuackConfig:
     """Unit tests for QuackConfig — connection validation, kwargs shape, env prefix."""
@@ -679,7 +495,6 @@ class TestQuackConfig:
         assert c.uri == "quack://h:1234"
         assert c.host is None
         assert c.port is None
-        assert isinstance(c, WarehouseConfig)
 
     def test_host_only_constructs(self) -> None:
         """QuackConfig(host=...) succeeds; port defaults to None; uri is None."""
@@ -687,7 +502,6 @@ class TestQuackConfig:
         assert c.host == "h"
         assert c.port is None
         assert c.uri is None
-        assert isinstance(c, WarehouseConfig)
 
     def test_host_port_constructs(self) -> None:
         """QuackConfig(host=..., port=...) succeeds with both fields set."""
@@ -763,31 +577,6 @@ class TestQuackConfig:
         k = c.to_adbc_kwargs()
         assert "adbc.quack.token" not in k
 
-    def test_env_prefix_loads(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """QUACK_* env vars populate fields via env_prefix."""
-        monkeypatch.setenv("QUACK_HOST", "envhost")
-        monkeypatch.setenv("QUACK_PORT", "9999")
-        monkeypatch.setenv("QUACK_TLS", "true")
-        monkeypatch.setenv("QUACK_TOKEN", "envtok")  # pragma: allowlist secret
-        c = QuackConfig()
-        assert c.host == "envhost"
-        assert c.port == 9999
-        assert c.tls is True
-        assert c.token is not None
-        assert c.token.get_secret_value() == "envtok"  # pragma: allowlist secret
-
-    def test_pool_tuning_inherited(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """QUACK_POOL_SIZE env var sets pool_size via inherited env_prefix."""
-        monkeypatch.setenv("QUACK_POOL_SIZE", "7")
-        c = QuackConfig(host="h")
-        assert c.pool_size == 7
-
-    def test_satisfies_warehouse_config_protocol(self) -> None:
-        """QuackConfig satisfies the WarehouseConfig structural Protocol."""
-        from adbc_poolhouse._base_config import WarehouseConfig as _WC
-
-        assert isinstance(QuackConfig(host="h"), _WC)
-
 
 class TestDatabricksPythonConfig:
     """DatabricksPythonConfig: connector kwargs, auth modes, validation."""
@@ -814,7 +603,6 @@ class TestDatabricksPythonConfig:
         assert kw["http_path"] == "/p"
         assert kw["access_token"] == "dapi-secret"  # pragma: allowlist secret
         assert kw["use_kernel"] is True
-        assert isinstance(c, WarehouseConfig)
 
     def test_u2m_connect_kwargs(self) -> None:
         """OAuthU2M maps to connector auth_type='databricks-oauth'; no secret."""

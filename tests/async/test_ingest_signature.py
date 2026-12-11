@@ -10,8 +10,8 @@ the `*` (or moves a positional behind it) fails here.
 The authoritative Protocol-coverage gate is basedpyright-strict over `_cursor.py`
 (`.venv/bin/basedpyright src/adbc_poolhouse/_async/_cursor.py`) --- it proves the
 `_SyncCursor` structural Protocol carries `adbc_ingest` and the
-`BlockingStubCursor` satisfies it. That static gate runs in Plan 30-02; this file
-is the runtime companion that a plain `pytest` run exercises.
+`BlockingStubCursor` satisfies it; this file is the runtime companion that a plain
+`pytest` run exercises.
 """
 
 from __future__ import annotations
@@ -26,11 +26,6 @@ from adbc_poolhouse._async._cursor import AsyncCursor
 _KEYWORD_ONLY = ("mode", "catalog_name", "db_schema_name", "temporary")
 # Params that MUST stay positional (never behind the `*`).
 _POSITIONAL = ("table_name", "data")
-
-
-def test_adbc_ingest_exists_on_async_cursor() -> None:
-    """`AsyncCursor` exposes an `adbc_ingest` method (RED until Plan 30-02 lands it)."""
-    assert hasattr(AsyncCursor, "adbc_ingest"), "AsyncCursor.adbc_ingest not defined yet"
 
 
 def test_keyword_only_params_are_keyword_only() -> None:
