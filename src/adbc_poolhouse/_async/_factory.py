@@ -129,7 +129,9 @@ def create_async_pool(
 
     Raises:
         TypeError: If none of `config`, `driver_path`, or `dbapi_module` is
-            provided, or if both `driver_path` and `dbapi_module` are provided.
+            provided, if both `driver_path` and `dbapi_module` are provided,
+            or if `config` is combined with `driver_path`, `dbapi_module`,
+            `db_kwargs` or `entrypoint`.
         ImportError: If the required ADBC driver is not installed.
 
     Example:
@@ -297,7 +299,9 @@ async def managed_async_pool(
 
     Raises:
         TypeError: If none of `config`, `driver_path`, or `dbapi_module` is
-            provided, or if both `driver_path` and `dbapi_module` are provided.
+            provided, if both `driver_path` and `dbapi_module` are provided,
+            or if `config` is combined with `driver_path`, `dbapi_module`,
+            `db_kwargs` or `entrypoint`.
         ImportError: If the required ADBC driver is not installed.
 
     Example:
