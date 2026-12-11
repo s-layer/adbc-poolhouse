@@ -15,11 +15,6 @@ raise). The assertion is the exact native surface --- `ei.value.name ==
 "pandas"`/`"polars"` AND `not isinstance(ei.value, PoolhouseError)` --- so any
 spurious `find_spec` / `try-except` wrapping in the production method would FAIL
 here. The two flavours carry `pandas` / `polars` in their names for `-k` selection.
-
-Status: `AsyncCursor.fetch_df` / `fetch_polars` are implemented (Plan 31-02); this file is
-passing regression coverage that a missing pandas/polars raises the native
-`ModuleNotFoundError` unchanged across the `to_thread` boundary. Both backends via
-`anyio_backend`.
 """
 
 from __future__ import annotations

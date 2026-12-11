@@ -12,11 +12,6 @@ contracts against the real DuckDB driver:
   lifetime lock).
 - **INGEST-03:** `data` is pass-through with ZERO conversion --- both a
   `pyarrow.Table` and a `pyarrow.RecordBatch` ingest and round-trip unchanged.
-
-Status: `AsyncCursor.adbc_ingest` is implemented (Plan 30-02); this file is passing
-regression coverage of the round-trip and pass-through contracts above against the
-real DuckDB driver. Both backends (asyncio x trio) via the `anyio_backend` fixture;
-DuckDB is the real driver leg.
 """
 
 from __future__ import annotations

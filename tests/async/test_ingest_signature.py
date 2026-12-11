@@ -12,9 +12,6 @@ The authoritative Protocol-coverage gate is basedpyright-strict over `_cursor.py
 `_SyncCursor` structural Protocol carries `adbc_ingest` and the
 `BlockingStubCursor` satisfies it. That static gate runs in Plan 30-02; this file
 is the runtime companion that a plain `pytest` run exercises.
-
-Status: `AsyncCursor.adbc_ingest` is implemented (Plan 30-02); this file is passing
-regression coverage of the keyword-only/positional signature contract above.
 """
 
 from __future__ import annotations

@@ -12,10 +12,6 @@ no use-after-free / segfault.
 
 Each flavour is `pytest.importorskip`-guarded (PKG-02). Both backends via
 `anyio_backend`; DuckDB is the real driver leg.
-
-Status: `AsyncCursor.fetch_df` / `fetch_polars` are implemented (Plan 31-02); this file is
-passing regression coverage that a self-owning frame stays readable after the connection
-checks in (threat T-31-02, use-after-free, closed).
 """
 
 from __future__ import annotations

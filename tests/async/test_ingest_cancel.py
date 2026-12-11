@@ -18,10 +18,6 @@ Harness discipline (copied verbatim from `test_reader_cancel.py`): `await_inside
 autojumps under the trio `MockClock`) fails fast on a hang; `concurrency_marks`
 (x-loop repeat + timeout) so a ~33% deadlock cannot hide behind one lucky pass
 (MEMORY loop-flaky-concurrency lesson). Both backends.
-
-Status: `AsyncCursor.adbc_ingest` is implemented (Plan 30-02); this file is passing
-regression coverage of the cancel/invalidate parity above. Closed threat T-30-01
-(poisoned-connection-returned-to-pool / pool-starvation).
 """
 
 from __future__ import annotations

@@ -17,10 +17,6 @@ The authoritative Protocol-coverage gate is basedpyright-strict over
 src/adbc_poolhouse/_async/_connection.py`), which proves the `_SyncConnection`
 structural Protocol carries the six methods. That static gate runs in Plan 34-02;
 this file is the runtime companion a plain `pytest` run exercises.
-
-Status: all six `adbc_get_*` methods are implemented on `AsyncConnection`
-(Plan 34-02); this file is passing regression coverage of the keyword-only
-signature contract above.
 """
 
 from __future__ import annotations

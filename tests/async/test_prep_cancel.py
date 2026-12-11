@@ -23,10 +23,6 @@ sleeps) waits until the worker is inside the blocked prepare; `real_clock_watchd
 rare deadlock cannot hide behind one lucky pass (loop-flaky-concurrency lesson). Both
 backends. The timeout twin uses `virtual_clock` + `anyio.fail_after` ONLY as the
 cancellation TRIGGER (the watchdog stays real-clock).
-
-Status: `AsyncCursor.adbc_prepare` is implemented (Plan 35-02); this file is passing
-regression coverage of the cancellable-but-non-poisoning contract above. Closes
-threat T-35-02 (connection-left-busy-after-cancel).
 """
 
 from __future__ import annotations

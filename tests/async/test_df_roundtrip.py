@@ -16,11 +16,6 @@ Each flavour is guarded by `pytest.importorskip`, so the file collects and runs
 cleanly where pandas/polars are absent (PKG-02, D-31-08). The two cases carry
 `fetch_df` / `fetch_polars` in their names so the VALIDATION test map can select
 them with `-k`.
-
-Status: `AsyncCursor.fetch_df` / `fetch_polars` are implemented (Plan 31-02 cloned the
-`fetch_arrow_table` shape); this file is passing regression coverage of the round-trip
-contracts above. Both backends (asyncio x trio) via the `anyio_backend` fixture; DuckDB is
-the real driver leg.
 """
 
 from __future__ import annotations

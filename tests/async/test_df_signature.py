@@ -19,9 +19,6 @@ The authoritative `_SyncCursor` Protocol-coverage gate is basedpyright-strict ov
 proves the structural Protocol carries `fetch_df` / `fetch_polars` as `-> object`
 (D-31-06) and that `BlockingStubCursor` satisfies it. That static gate runs in Plan
 31-02; this file is the runtime companion a plain `pytest` run exercises.
-
-Status: `AsyncCursor.fetch_df` / `fetch_polars` are implemented (Plan 31-02); this file is
-passing regression coverage of the signature and import-surface contracts above.
 """
 
 from __future__ import annotations

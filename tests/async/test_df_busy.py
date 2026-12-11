@@ -16,10 +16,6 @@ connection). The gated worker is released in a `finally`; a `real_clock_watchdog
 (the autojump-immune substitute for `anyio.fail_after`) fails fast on a hang, and
 `concurrency_marks` (x-loop repeat + timeout) so a ~33% deadlock cannot hide behind
 one lucky pass (MEMORY loop-flaky-concurrency lesson). Both backends.
-
-Status: `AsyncCursor.fetch_df` / `fetch_polars` are implemented (Plan 31-02); this file is
-passing regression coverage of the busy-guard parity that rejects a concurrent op with
-`ConnectionBusyError` (threat T-31-03, concurrent C-access, closed).
 """
 
 from __future__ import annotations

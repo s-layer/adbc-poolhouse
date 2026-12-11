@@ -11,11 +11,6 @@ tests pin the two happy-path contracts:
   chunks, and every pull is offloaded off the event-loop thread through the pool
   limiter (proven on the real DuckDB driver by a thread-id check, and on the stub
   by counting the pulls that ran on a non-loop thread).
-
-Status: the `fetch_record_batch` / `AsyncRecordBatchReader` symbols are
-implemented (plans 02/03 turned these GREEN); this file is passing regression
-coverage of the observable contract above. Both backends (asyncio x trio) via the
-`anyio_backend` fixture; DuckDB is the real driver leg.
 """
 
 from __future__ import annotations

@@ -16,11 +16,6 @@ driver:
 The connection checks back in the instant each value method returns (no reader
 lifetime lock), so `pool.checkedout()` returns to 0 once the scope exits ---
 proving the `_offloading()` guard releases the connection cleanly (T-34-02).
-
-Status: the value metadata methods are implemented on `AsyncConnection`
-(Plan 34-02); this file is passing regression coverage of the return-type and
-clean-checkin contract above. Both backends (asyncio x trio) via the
-`anyio_backend` fixture; DuckDB is the real driver leg.
 """
 
 from __future__ import annotations

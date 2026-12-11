@@ -8,12 +8,8 @@ Reader close discipline (STREAM-03 + EDGE-20) --- regression coverage.
 - **EDGE-20:** if the shielded `close()` itself raises, the body error still
   chains through `__context__`, and the connection's `_reader_open` lock is
   cleared (released) regardless --- a failed cleanup never strands the connection
-  busy.
-
-Status: `AsyncRecordBatchReader` / `fetch_record_batch` are implemented; this file
-is passing regression coverage of the contract above. Both backends via
-`anyio_backend`; the EDGE-20 raise-on-close leg drives the stub reader so `close`
-can be made to raise deterministically.
+  busy. This leg drives the stub reader so `close` can be made to raise
+  deterministically.
 """
 
 from __future__ import annotations

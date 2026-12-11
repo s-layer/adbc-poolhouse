@@ -14,9 +14,6 @@ test therefore asserts EXISTENCE only. The authoritative Protocol-coverage gate 
 basedpyright-strict over `_cursor.py`
 (`.venv/bin/basedpyright src/adbc_poolhouse/_async/_cursor.py`), which runs in Plan
 35-02; this file is the runtime companion a plain `pytest` run exercises.
-
-Status: both `AsyncCursor.adbc_prepare` and `adbc_execute_schema` are implemented
-(Plan 35-02); this file is passing regression coverage asserting both methods exist.
 """
 
 from __future__ import annotations

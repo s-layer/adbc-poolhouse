@@ -13,10 +13,6 @@ recreates it (not a row-level upsert).
 - **create_append:** creates the table if absent, else appends.
 - **replace:** drops-then-recreates --- the post-replace count is the NEW table's
   row count, never the cumulative total (the load-bearing INGEST-02 assertion).
-
-Status: `AsyncCursor.adbc_ingest` is implemented (Plan 30-02); this file is passing
-regression coverage of the `Literal` mode forwarding above. Both backends via
-`anyio_backend`; DuckDB is the real driver leg.
 """
 
 from __future__ import annotations
