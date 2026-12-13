@@ -683,6 +683,29 @@ class TestSQLitePoolFactory:
             pool.dispose()
             pool._adbc_source.close()  # type: ignore[attr-defined]
 
+    @pytest.mark.parametrize(
+        ("kwargs", "match"),
+        [
+            ({"max_overflow": 3}, 'max_overflow=3 with database=":memory:"'),
+            ({"pool_size": 2}, 'pool_size=2 with database=":memory:"'),
+        ],
+    )
+    def test_in_memory_keyword_overrides_are_rejected(
+        self, kwargs: dict[str, Any], match: str
+    ) -> None:
+        """A keyword cannot open a second connection on the shared in-memory database."""
+        with pytest.raises(ConfigurationError, match=match):
+            create_pool(SQLiteConfig(), **kwargs)
+
+    def test_file_database_keyword_overrides_are_allowed(self, tmp_path: Path) -> None:
+        pool = create_pool(
+            SQLiteConfig(database=str(tmp_path / "x.db")), pool_size=2, max_overflow=1
+        )
+        try:
+            assert (pool.size(), pool._max_overflow) == (2, 1)  # noqa: SLF001
+        finally:
+            close_pool(pool)
+
     def test_in_memory_pool_hands_out_one_connection(self) -> None:
         """The default in-memory pool opens no overflow connection on the shared database."""
         import sqlalchemy.exc

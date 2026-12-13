@@ -7,7 +7,13 @@ from typing import TYPE_CHECKING, Any
 import anyio
 import pytest
 
-from adbc_poolhouse import ConfigurationError, DuckDBConfig, create_async_pool, managed_async_pool
+from adbc_poolhouse import (
+    ConfigurationError,
+    DuckDBConfig,
+    SQLiteConfig,
+    create_async_pool,
+    managed_async_pool,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -80,3 +86,7 @@ class TestAsyncPoolTuningRanges:
 
         with pytest.raises(TypeError, match="not both"):
             anyio.run(main)
+
+    def test_in_memory_sqlite_keyword_override_is_rejected(self) -> None:
+        with pytest.raises(ConfigurationError, match='max_overflow=2 with database=":memory:"'):
+            create_async_pool(SQLiteConfig(), max_overflow=2)

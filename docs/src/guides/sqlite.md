@@ -31,7 +31,7 @@ pool = create_pool(config)
 
 ### In-memory
 
-An in-memory pool holds exactly one connection: `pool_size` is `1` and `max_overflow` is `0`, and neither can be changed. All connections in the pool share the same in-memory database, so a second pooled connection (`pool_size > 1`, or `pool_size=0`, which means no limit) or an overflow connection would race connection state on that single database. Combining any other `pool_size` or `max_overflow` with `:memory:` raises [`ConfigurationError`][adbc_poolhouse.ConfigurationError] (wrapped as a Pydantic `ValidationError`). With one connection, a second concurrent `pool.connect()` waits for the first to be returned, up to `timeout`.
+An in-memory pool holds exactly one connection: `pool_size` is `1` and `max_overflow` is `0`, and neither can be changed. All connections in the pool share the same in-memory database, so a second pooled connection (`pool_size > 1`, or `pool_size=0`, which means no limit) or an overflow connection would race connection state on that single database. Combining any other `pool_size` or `max_overflow` with `:memory:` raises [`ConfigurationError`][adbc_poolhouse.ConfigurationError]: wrapped as a Pydantic `ValidationError` when it is a config field, and raised directly when it is a keyword to `create_pool`, `managed_pool`, `create_async_pool` or `managed_async_pool`. With one connection, a second concurrent `pool.connect()` waits for the first to be returned, up to `timeout`.
 
 ```python
 config = SQLiteConfig(database=":memory:")

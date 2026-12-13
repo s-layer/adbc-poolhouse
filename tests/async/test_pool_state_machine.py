@@ -14,13 +14,13 @@ example builds a real DuckDB `AsyncPool` with a drawn `pool_size` and
 - run a query on one, normally, from inside an already-cancelled scope (the call
   never starts, so the connection must stay usable), or cancelled while it runs
   (the connection is either still fine, if the query won the race, or dropped)
+- check out from inside an already-cancelled scope (nothing may be checked out)
+- close the pool, possibly with connections still checked out (see below)
 
 Every example also starts by cancelling one query mid-flight, right after the pool
 is built, and requires that cancel to land. Hypothesis's swarm testing turns a
-random subset of rules off for each example, so leaving the cancel-mid-query path
-to the random rule alone meant some runs never took it (about one run in six).
-- check out from inside an already-cancelled scope (nothing may be checked out)
-- close the pool, possibly with connections still checked out (see below)
+random subset of rules off for each example, so the random rule alone would not
+reach the cancel-mid-query path in every run.
 
 After every step it checks the pool against a model that only knows which
 connections the test is holding:
@@ -141,10 +141,14 @@ class PoolMachine(RuleBasedStateMachine):
         # swarm testing leaves on, and require the cancel to land: if the query
         # finished first, the timing this module relies on no longer holds.
         conn = self.portal.call(self.pool.connect)
-        assert not self._cancel_slow_query(conn), (
-            "_SLOW_QUERY finished within _CANCEL_AFTER_S, so no cancel landed mid-query; "
-            "make the query slower"
-        )
+        if self._cancel_slow_query(conn):
+            # Still checked out: hold it so teardown checks it in and this failure,
+            # not a leaked-connection one, is what gets reported.
+            self.held.append(conn)
+            pytest.fail(
+                "_SLOW_QUERY finished within _CANCEL_AFTER_S, so no cancel landed "
+                "mid-query; make the query slower"
+            )
         self.dead.append(conn)
 
     def _record_connect(self, dbapi_conn: Any, _record: object) -> None:

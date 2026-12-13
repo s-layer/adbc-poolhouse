@@ -211,6 +211,12 @@ def _resolve_tuning(
     # The configs check their own fields, but an explicit keyword, a raw-driver
     # call and a third-party protocol config reach here unchecked.
     check_pool_tuning(*resolved)
+    # A config with backend-specific limits (in-memory SQLite) checks the values the
+    # pool will actually be built with, keyword overrides included. Accessed via
+    # getattr so protocol-only configs need not define it.
+    check_resolved = getattr(config, "_check_resolved_tuning", None)
+    if check_resolved is not None:
+        check_resolved(resolved[0], resolved[1])
     return (*resolved, bool(pick(pre_ping, "pre_ping")))
 
 

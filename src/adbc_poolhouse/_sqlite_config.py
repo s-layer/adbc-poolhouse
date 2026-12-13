@@ -10,6 +10,8 @@ from pydantic_settings import SettingsConfigDict
 from adbc_poolhouse._base_config import BaseWarehouseConfig, DatabasePath
 from adbc_poolhouse._exceptions import ConfigurationError
 
+_MEMORY = ":memory:"
+
 
 class SQLiteConfig(BaseWarehouseConfig):
     """
@@ -20,20 +22,21 @@ class SQLiteConfig(BaseWarehouseConfig):
     BaseWarehouseConfig and loaded from SQLITE_* environment variables.
 
     An SQLite in-memory database is shared across all connections in the
-    pool. This means pool_size > 1 with
-    database=':memory:' is almost always unintended (connection state
-    races across a single shared DB), so it is rejected by a validator.
+    pool, so a second connection on database=':memory:' races connection state
+    on that single DB. An in-memory pool therefore holds exactly one
+    connection: pool_size 1 and max_overflow 0, and any other value (as a
+    field or as a `create_pool` / `create_async_pool` keyword) is rejected.
 
     Example:
         ```python
-        SQLiteConfig(database="/data/warehouse.db")  # file-backed, pool_size defaults to 5
-        SQLiteConfig()  # in-memory, pool_size defaults to 1
+        SQLiteConfig(database="/data/warehouse.db")  # file-backed: pool_size 5, max_overflow 3
+        SQLiteConfig()  # in-memory: pool_size 1, max_overflow 0
         ```
     """
 
     model_config = SettingsConfigDict(env_prefix="SQLITE_")
 
-    database: DatabasePath = ":memory:"
+    database: DatabasePath = _MEMORY
     """File path or ':memory:'. Env: SQLITE_DATABASE."""
 
     pool_size: int = 1
@@ -84,41 +87,62 @@ class SQLiteConfig(BaseWarehouseConfig):
 
     @model_validator(mode="before")
     @classmethod
-    def default_pool_size_for_file(cls, data: Any) -> Any:
+    def default_tuning_for_file(cls, data: Any) -> Any:
         """
-        Raise the pool_size and max_overflow defaults for a file-backed database.
+        Use the other backends' pool_size and max_overflow defaults for a file database.
 
         The field defaults (pool_size 1, max_overflow 0) are the only safe values
         for a shared in-memory database. When the database is a file and the
-        caller did not set them (via keyword or environment), they become 5 and 3,
-        matching the other backends. This runs before validation, so the base
+        caller did not set them (via keyword or environment), they take
+        BaseWarehouseConfig's defaults. This runs before validation, so the base
         class's pool-capacity check sees the file defaults rather than 1 and 0.
         """
         if not isinstance(data, dict):
             return data
         values = cast("dict[str, Any]", data)
-        if values.get("database", ":memory:") != ":memory:":
-            return {"pool_size": 5, "max_overflow": 3, **values}
+        if values.get("database", _MEMORY) != _MEMORY:
+            base = BaseWarehouseConfig.model_fields
+            return {
+                "pool_size": base["pool_size"].default,
+                "max_overflow": base["max_overflow"].default,
+                **values,
+            }
         return values
 
     @model_validator(mode="after")
-    def check_memory_pool_size(self) -> Self:
-        # pool_size=0 is "no limit on idle connections", so it is refused here
-        # for the same reason as pool_size > 1.
-        if self.database == ":memory:" and self.pool_size != 1:
-            raise ConfigurationError(
-                f'pool_size={self.pool_size} with database=":memory:" is not supported '
-                "for in-memory SQLite. In-memory SQLite is shared "
-                "across all connections in the pool — so more than one pooled "
-                "connection creates state races on a single shared in-memory database. "
-                "Use pool_size=1 for in-memory SQLite, or set database to a "
-                "file path to allow pool_size > 1."
-            )
-        if self.database == ":memory:" and self.max_overflow != 0:
-            raise ConfigurationError(
-                f'max_overflow={self.max_overflow} with database=":memory:" is not '
-                "supported for in-memory SQLite. An overflow connection shares the "
-                "single in-memory database with the pooled one, and races its state. "
-                "Use max_overflow=0 for in-memory SQLite, or set database to a file path."
-            )
+    def check_memory_single_connection(self) -> Self:
+        _check_memory_tuning(self.database, self.pool_size, self.max_overflow)
         return self
+
+    def _check_resolved_tuning(self, pool_size: int, max_overflow: int) -> None:
+        """
+        Check the pool size the factory resolved, keyword overrides included.
+
+        Internal only. `create_pool` and `create_async_pool` call it with the
+        values they will build the pool with, so a `max_overflow=3` keyword cannot
+        open overflow connections on the shared in-memory database either.
+        """
+        _check_memory_tuning(self.database, pool_size, max_overflow)
+
+
+def _check_memory_tuning(database: str, pool_size: int, max_overflow: int) -> None:
+    if database != _MEMORY:
+        return
+    # pool_size=0 is "no limit on idle connections", so it is refused here for the
+    # same reason as pool_size > 1.
+    if pool_size != 1:
+        raise ConfigurationError(
+            f'pool_size={pool_size} with database=":memory:" is not supported '
+            "for in-memory SQLite. In-memory SQLite is shared "
+            "across all connections in the pool — so more than one pooled "
+            "connection creates state races on a single shared in-memory database. "
+            "Use pool_size=1 for in-memory SQLite, or set database to a "
+            "file path to allow pool_size > 1."
+        )
+    if max_overflow != 0:
+        raise ConfigurationError(
+            f'max_overflow={max_overflow} with database=":memory:" is not '
+            "supported for in-memory SQLite. An overflow connection shares the "
+            "single in-memory database with the pooled one, and races its state. "
+            "Use max_overflow=0 for in-memory SQLite, or set database to a file path."
+        )
