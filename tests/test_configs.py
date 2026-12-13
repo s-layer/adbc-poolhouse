@@ -266,7 +266,7 @@ class TestSQLiteConfig:
         s = SQLiteConfig()
         assert s.database == ":memory:"
         assert s.pool_size == 1
-        assert s.max_overflow == 3
+        assert s.max_overflow == 0  # in-memory: one connection, no overflow
         assert s.timeout == 30
         assert s.recycle == 3600
 
@@ -276,8 +276,11 @@ class TestSQLiteConfig:
 
     def test_memory_pool_size_0_is_rejected(self) -> None:
         """pool_size=0 means no limit on idle connections, so it races like pool_size > 1."""
-        with pytest.raises(ValidationError, match='pool_size=0 with database=":memory:"'):
+        # With the in-memory max_overflow of 0 the pool could open nothing at all.
+        with pytest.raises(ValidationError, match="pool_size=0 with max_overflow=0"):
             SQLiteConfig(database=":memory:", pool_size=0)
+        with pytest.raises(ValidationError, match='pool_size=0 with database=":memory:"'):
+            SQLiteConfig(database=":memory:", pool_size=0, max_overflow=1)
 
     def test_file_database_pool_size_0_is_valid(self) -> None:
         s = SQLiteConfig(database="/tmp/x.db", pool_size=0)
@@ -295,6 +298,39 @@ class TestSQLiteConfig:
         """A file-backed database defaults pool_size to 5."""
         s = SQLiteConfig(database="/tmp/x.db")
         assert s.pool_size == 5
+
+    def test_file_database_defaults_max_overflow_3(self) -> None:
+        """A file-backed database keeps the other backends' overflow default."""
+        s = SQLiteConfig(database="/tmp/x.db")
+        assert s.max_overflow == 3
+
+    @pytest.mark.parametrize("max_overflow", [1, 3, -1])
+    def test_memory_max_overflow_is_rejected(self, max_overflow: int) -> None:
+        """Overflow connections would share the one in-memory database too."""
+        with pytest.raises(
+            ValidationError, match=f'max_overflow={max_overflow} with database=":memory:"'
+        ):
+            SQLiteConfig(database=":memory:", max_overflow=max_overflow)
+
+    def test_env_memory_max_overflow_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("SQLITE_MAX_OVERFLOW", "2")
+        with pytest.raises(ValidationError, match='max_overflow=2 with database=":memory:"'):
+            SQLiteConfig()
+
+    def test_env_file_database_gets_file_defaults(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A database path from the environment gets the file defaults too."""
+        monkeypatch.setenv("SQLITE_DATABASE", "/tmp/x.db")
+        s = SQLiteConfig()
+        assert (s.pool_size, s.max_overflow) == (5, 3)
+
+    def test_file_database_keeps_explicit_tuning(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("SQLITE_MAX_OVERFLOW", "1")
+        s = SQLiteConfig(database="/tmp/x.db", pool_size=2)
+        assert (s.pool_size, s.max_overflow) == (2, 1)
+
+    def test_file_database_max_overflow_is_valid(self) -> None:
+        s = SQLiteConfig(database="/tmp/x.db", max_overflow=2)
+        assert s.max_overflow == 2
 
 
 class TestMySQLConfig:

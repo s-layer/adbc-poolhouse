@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-13
+
+### Fixed
+
+- An in-memory `SQLiteConfig` now defaults `max_overflow` to `0` and refuses any other value, as it already did for `pool_size` above 1. The pool factories now apply the same rule to their `pool_size` and `max_overflow` keywords, which used to override the config unchecked. Every connection in the pool shares the one in-memory database, and the default `max_overflow=3` let a busy pool open up to three more connections on it, racing its state. A file-backed `SQLiteConfig` still defaults to `pool_size=5` and `max_overflow=3`.
+
 ## [1.9.0] - 2026-12-11
 
 ### Changed

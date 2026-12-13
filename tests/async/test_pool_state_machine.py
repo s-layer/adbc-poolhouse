@@ -17,6 +17,11 @@ example builds a real DuckDB `AsyncPool` with a drawn `pool_size` and
 - check out from inside an already-cancelled scope (nothing may be checked out)
 - close the pool, possibly with connections still checked out (see below)
 
+Every example also starts by cancelling one query mid-flight, right after the pool
+is built, and requires that cancel to land. Hypothesis's swarm testing turns a
+random subset of rules off for each example, so the random rule alone would not
+reach the cancel-mid-query path in every run.
+
 After every step it checks the pool against a model that only knows which
 connections the test is holding:
 
@@ -77,11 +82,13 @@ if TYPE_CHECKING:
     from adbc_poolhouse._async._connection import AsyncConnection
     from adbc_poolhouse._async._pool import AsyncPool
 
-# Runs for a few hundred milliseconds when not interrupted, so a cancel fired a
-# moment after it starts usually lands mid-query. When the query wins the race
-# instead, the model accepts that too: the connection is then simply still held.
-_SLOW_QUERY = "SELECT count(*) FROM range(10000) a, range(10000) b WHERE a.range % 7 = b.range % 7"
+# Runs for about 170 ms on a CI-class machine when not interrupted, so a cancel
+# fired 20 ms after it starts lands mid-query with a wide margin. (The cancelled
+# runs cost only the 20 ms.) When the query wins the race in the random rule, the
+# model accepts that too: the connection is then simply still held.
+_SLOW_QUERY = "SELECT count(*) FROM range(20000) a, range(20000) b WHERE a.range % 7 = b.range % 7"
 _CANCEL_AFTER_S = 0.02
+_WARMUP_CANCEL_ATTEMPTS = 3
 
 # CI repeats concurrency-sensitive async tests ADBC_ASYNC_REPEAT times, as
 # `concurrency_marks` does. The timeout uses pytest-timeout's thread method: a hung step
@@ -95,10 +102,6 @@ pytestmark = [
     pytest.mark.repeat(_helpers._ASYNC_REPEAT),  # noqa: SLF001
     pytest.mark.timeout(_helpers._ASYNC_TIMEOUT_S, method="thread"),  # noqa: SLF001
 ]
-
-# How many times, per backend, the cancel landed mid-query. The run fails if it never
-# did, since the cancel-mid-query path would then have gone untested.
-_cancels_landed: dict[str, int] = {}
 
 
 class PoolMachine(RuleBasedStateMachine):
@@ -135,6 +138,25 @@ class PoolMachine(RuleBasedStateMachine):
         self.ceiling = pool_size + max_overflow
         event.listen(self.pool._pool, "connect", self._record_connect)  # noqa: SLF001
 
+        # Take the cancel-mid-query path once in every example, whichever rules
+        # swarm testing leaves on, and require the cancel to land: if the query
+        # finished first, the timing this module relies on no longer holds.
+        # A loaded machine can still let a whole attempt slip past the driver call,
+        # so allow a few; the connection stays usable when a cancel misses.
+        conn = self.portal.call(self.pool.connect)
+        for _ in range(_WARMUP_CANCEL_ATTEMPTS):
+            if not self._cancel_slow_query(conn):
+                self.dead.append(conn)
+                return
+            assert self._select_one(conn) == (1,)
+        # Still checked out: hold it so teardown checks it in and this failure, not a
+        # leaked-connection one, is what gets reported.
+        self.held.append(conn)
+        pytest.fail(
+            f"no cancel landed mid-query in {_WARMUP_CANCEL_ATTEMPTS} attempts: "
+            "_SLOW_QUERY may finish within _CANCEL_AFTER_S here; make it slower"
+        )
+
     def _record_connect(self, dbapi_conn: Any, _record: object) -> None:
         self.dbapi_connections.append(dbapi_conn)
 
@@ -146,6 +168,37 @@ class PoolMachine(RuleBasedStateMachine):
         conn = data.draw(st.sampled_from(self.held))
         self.held.remove(conn)
         return conn
+
+    def _cancel_slow_query(self, conn: AsyncConnection) -> bool:
+        """Run `_SLOW_QUERY`, cancel it once running; return whether `conn` survived."""
+
+        limiter = self._pool()._limiter  # noqa: SLF001
+
+        async def _cancel_once_running(scope: anyio.CancelScope) -> None:
+            # Time the cancel from when the worker call holds its limiter token,
+            # not from when this task starts: under load the call can take longer
+            # than _CANCEL_AFTER_S just to be dispatched, and a cancel that arrives
+            # before the driver call aborts nothing. The token is taken just before
+            # the thread starts, so a cancel can still miss on a very slow thread
+            # start; make_pool's warm-up retries cover that.
+            while limiter.borrowed_tokens == 0:
+                await anyio.sleep(0)
+            await anyio.sleep(_CANCEL_AFTER_S)
+            scope.cancel()
+
+        async def _run() -> None:
+            with anyio.CancelScope() as scope:
+                async with anyio.create_task_group() as tg:
+                    tg.start_soon(_cancel_once_running, scope)
+                    cur = conn.cursor()
+                    await cur.execute(_SLOW_QUERY)
+                    await cur.fetchone()
+                    tg.cancel_scope.cancel()
+
+        self.portal.call(_run)
+        survived = conn._fairy.is_valid  # noqa: SLF001
+        count_outcome("slow query: " + ("finished first" if survived else "cancelled"))
+        return survived
 
     def _select_one(self, conn: AsyncConnection) -> object:
         async def _run() -> object:
@@ -264,16 +317,7 @@ class PoolMachine(RuleBasedStateMachine):
     @rule(data=st.data())
     def query_cancelled_while_running(self, data: st.DataObject) -> None:
         conn = self._take(data)
-
-        async def _run() -> None:
-            with anyio.move_on_after(_CANCEL_AFTER_S):
-                cur = conn.cursor()
-                await cur.execute(_SLOW_QUERY)
-                await cur.fetchone()
-
-        self.portal.call(_run)
-        count_outcome("slow query: " + ("finished first" if conn._fairy.is_valid else "cancelled"))  # noqa: SLF001
-        if conn._fairy.is_valid:  # noqa: SLF001
+        if self._cancel_slow_query(conn):
             # The query finished before the cancel landed, so the connection is
             # still checked out, and must still work.
             assert self._select_one(conn) == (1,)
@@ -281,7 +325,6 @@ class PoolMachine(RuleBasedStateMachine):
         else:
             # The cancel landed: the poisoned connection left the pool.
             self.dead.append(conn)
-            _cancels_landed[self.backend] = _cancels_landed.get(self.backend, 0) + 1
 
     # --- invariants ----------------------------------------------------------
 
@@ -343,8 +386,4 @@ def test_pool_invariants_hold_under_random_orderings(backend: str, tmp_path: Pat
             deadline=None,
             suppress_health_check=[HealthCheck.too_slow],
         ),
-    )
-    assert _cancels_landed.pop(backend, 0) > 0, (
-        "no query was cancelled mid-flight, so the cancel-mid-query path never ran; "
-        "_SLOW_QUERY may now finish within _CANCEL_AFTER_S on this machine"
     )

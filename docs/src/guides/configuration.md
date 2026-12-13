@@ -48,7 +48,7 @@ All config classes inherit pool tuning fields from [`BaseWarehouseConfig`][adbc_
 | Field | Default | Description |
 |---|---|---|
 | `pool_size` | `5` | Number of connections to keep open; `0` means no limit on idle connections (SQLite defaults to `1` for an in-memory database, `5` for file-backed) |
-| `max_overflow` | `3` | Extra connections allowed when pool is full; `-1` means no limit (sync pools only) |
+| `max_overflow` | `3` | Extra connections allowed when pool is full; `-1` means no limit (sync pools only). In-memory SQLite is fixed at `0` |
 | `timeout` | `30` | Seconds to wait for a connection before raising `sqlalchemy.exc.TimeoutError`; `0` raises at once when the pool is exhausted |
 | `recycle` | `3600` | Seconds before a connection is closed and replaced; `-1` never replaces it |
 | `pre_ping` | `False` | Ping connections before checkout. Setting `pre_ping=True` raises `NotImplementedError` on the first re-checkout of a pooled connection; leave it `False` and use `recycle` for connection health. |
