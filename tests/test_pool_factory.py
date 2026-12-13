@@ -683,6 +683,19 @@ class TestSQLitePoolFactory:
             pool.dispose()
             pool._adbc_source.close()  # type: ignore[attr-defined]
 
+    def test_in_memory_pool_hands_out_one_connection(self) -> None:
+        """The default in-memory pool opens no overflow connection on the shared database."""
+        import sqlalchemy.exc
+
+        pool = create_pool(SQLiteConfig(), timeout=0)
+        try:
+            held = pool.connect()
+            with pytest.raises(sqlalchemy.exc.TimeoutError):
+                pool.connect()
+            held.close()
+        finally:
+            close_pool(pool)
+
 
 class TestRawDuckDBIntegration:
     """RAW-09: End-to-end test using raw driver_path with real DuckDB driver."""
