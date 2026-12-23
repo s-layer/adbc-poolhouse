@@ -53,7 +53,7 @@ uv run pytest --cov=src/adbc_poolhouse --cov-report=term
 ### Quality Gate Details
 
 - **ty**: Type checking, with extra rules on and warnings treated as errors. ruff's `ANN` rules cover the unannotated parameters ty doesn't report.
-- **ruff check**: Linting rules (E, F, W, I, UP, B, SIM, TCH, D)
+- **ruff check**: Linting rules (E, F, W, I, UP, B, SIM, TCH, D, ANN)
 - **ruff format**: Code formatting with 100-char line length
 - **pytest**: Test suite with coverage tracking
 
@@ -75,8 +75,8 @@ def function():
 ```
 
 ### Type Annotations
-- Strict mode enabled - all code must be type-safe
-- Avoid `# type: ignore` comments; prefer pyproject.toml-level exemptions
+- ty runs with warnings as errors and extra rules on; ruff's `ANN` rules catch unannotated parameters
+- Fix types rather than suppress findings. Where no type hint can say it, write `# ty: ignore[rule] -- reason`; a pyproject.toml-level exemption is the last resort
 - Use `TYPE_CHECKING` blocks to avoid circular imports when needed
 
 ### Import Sorting

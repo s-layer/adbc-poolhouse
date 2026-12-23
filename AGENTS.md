@@ -7,7 +7,7 @@ This document provides context for AI assistants (like Claude Code) working on t
 - **Source**: `src/adbc_poolhouse/` - All package code
 - **Tests**: `tests/` - Pytest test suite with fixtures in conftest.py
 - **Build**: uv + pyproject.toml, uv_build backend
-- **Python**: >=3.11, strict type checking enabled
+- **Python**: >=3.11, type-checked with ty
 
 ## Quality Gates (Mandatory)
 
@@ -32,7 +32,7 @@ Apply formatting: `uv run ruff format`
 
 - **Line length**: 100 characters maximum
 - **Docstrings**: Multi-line docstrings use D213 format (summary on second line after opening quotes)
-- **Type annotations**: Strict mode enabled, avoid `# type: ignore`, prefer pyproject.toml-level exemptions
+- **Type annotations**: fix types rather than suppress findings. Where no type hint can say it, write `# ty: ignore[rule] -- reason`; a pyproject.toml-level exemption is the last resort
 - **Import sorting**: Automated via ruff isort (I rules)
 
 ## Development Workflow
