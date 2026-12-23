@@ -302,8 +302,9 @@ def managed_async_pool(
         pre_ping: Whether to ping connections before checkout. Raw-driver
             fallback: False.
 
-    Yields:
-        A configured `AsyncPool`, closed automatically when the block exits.
+    Returns:
+        An async context manager that opens a configured `AsyncPool` on entry
+        and closes it when the block exits.
 
     Raises:
         TypeError: If none of `config`, `driver_path`, or `dbapi_module` is
@@ -341,19 +342,25 @@ def managed_async_pool(
 
 @contextlib.asynccontextmanager
 async def _managed_async_pool(
-    config: WarehouseConfig | None = None,
+    config: WarehouseConfig | None,
     *,
-    driver_path: str | None = None,
-    db_kwargs: dict[str, str] | None = None,
-    entrypoint: str | None = None,
-    dbapi_module: str | None = None,
-    pool_size: int | None = None,
-    max_overflow: int | None = None,
-    timeout: int | None = None,
-    recycle: int | None = None,
-    pre_ping: bool | None = None,
+    driver_path: str | None,
+    db_kwargs: dict[str, str] | None,
+    entrypoint: str | None,
+    dbapi_module: str | None,
+    pool_size: int | None,
+    max_overflow: int | None,
+    timeout: int | None,
+    recycle: int | None,
+    pre_ping: bool | None,
 ) -> collections.abc.AsyncGenerator[AsyncPool, None]:
-    """Run `managed_async_pool`: the pool opens on entry and closes on exit."""
+    """
+    Run `managed_async_pool`: the pool opens on entry and closes on exit.
+
+    A separate function because ty rejects overloads over a decorated context
+    manager. Every parameter is required, so a new one that `managed_async_pool` forgets
+    to forward fails loudly instead of taking a default.
+    """
     _check_source_args(config, driver_path, db_kwargs, entrypoint, dbapi_module)
     r_pool_size, r_max_overflow, r_timeout, r_recycle, r_pre_ping = _resolve_tuning(
         config, pool_size, max_overflow, timeout, recycle, pre_ping

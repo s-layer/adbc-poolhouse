@@ -18,10 +18,18 @@ from adbc_poolhouse import (
 )
 
 if TYPE_CHECKING:
+    from adbc_poolhouse._driver_api import Connection
     from adbc_poolhouse._pool_factory import _PoolhouseQueuePool
 
 # Calls that break the signature on purpose, to test the run-time TypeError.
 _create_pool_unchecked = cast("Any", create_pool)
+
+
+def _adbc_source(pool: sqlalchemy.pool.QueuePool) -> "Connection":
+    """Return the ADBC source connection of a pool built by `create_pool`."""
+    source = cast("_PoolhouseQueuePool", pool)._adbc_source
+    assert source is not None
+    return source
 
 
 class TestCreatePoolDuckDB:
@@ -35,7 +43,7 @@ class TestCreatePoolDuckDB:
             assert isinstance(pool, sqlalchemy.pool.QueuePool)
         finally:
             pool.dispose()
-            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
+            _adbc_source(pool).close()
 
     def test_default_pool_settings(self, tmp_path: Path) -> None:
         """POOL-02: default pool settings are pool_size=5, max_overflow=3, timeout=30."""
@@ -47,7 +55,7 @@ class TestCreatePoolDuckDB:
             assert pool._timeout == 30
         finally:
             pool.dispose()
-            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
+            _adbc_source(pool).close()
 
     def test_pool_size_override(self, tmp_path: Path) -> None:
         """POOL-03: create_pool kwargs override defaults."""
@@ -57,7 +65,7 @@ class TestCreatePoolDuckDB:
             assert pool.size() == 10
         finally:
             pool.dispose()
-            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
+            _adbc_source(pool).close()
 
     def test_checkout_query_checkin_dispose(self, tmp_path: Path) -> None:
         """TEST-01: full lifecycle — checkout, query, checkin, dispose."""
@@ -74,7 +82,7 @@ class TestCreatePoolDuckDB:
             assert pool.checkedin() == 1
         finally:
             pool.dispose()
-            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
+            _adbc_source(pool).close()
 
     @pytest.mark.optional_deps
     def test_sync_cursor_fetch_polars_returns_dataframe(self, tmp_path: Path) -> None:
@@ -101,7 +109,7 @@ class TestCreatePoolDuckDB:
             conn.close()
         finally:
             pool.dispose()
-            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
+            _adbc_source(pool).close()
 
 
 class TestDuckDBInMemoryShared:
@@ -187,7 +195,7 @@ class TestConfigPoolTuning:
     @staticmethod
     def _close(pool: sqlalchemy.pool.QueuePool) -> None:
         pool.dispose()
-        cast("_PoolhouseQueuePool", pool)._adbc_source.close()
+        _adbc_source(pool).close()
 
     def test_config_pool_size_forwarded(self, tmp_path: Path) -> None:
         """A config's pool_size/max_overflow reach the pool without an explicit kwarg."""
@@ -614,7 +622,7 @@ class TestRawCreatePoolErrors:
             _create_pool_unchecked()
 
     def test_pool_tuning_only_raises_type_error(self) -> None:
-        """_create_pool_unchecked(pool_size=10) with only pool tuning raises TypeError."""
+        """create_pool(pool_size=10) with only pool tuning raises TypeError."""
         with pytest.raises(TypeError, match="requires one of"):
             _create_pool_unchecked(pool_size=10)
 
@@ -685,7 +693,7 @@ class TestSQLitePoolFactory:
             conn.close()
         finally:
             pool.dispose()
-            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
+            _adbc_source(pool).close()
 
     @pytest.mark.parametrize(
         ("kwargs", "match"),
@@ -747,7 +755,7 @@ class TestRawDuckDBIntegration:
             conn.close()
         finally:
             pool.dispose()
-            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
+            _adbc_source(pool).close()
 
 
 class TestPoolTuningRanges:

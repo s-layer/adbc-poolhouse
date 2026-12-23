@@ -408,8 +408,8 @@ def connect(**kwargs: Any) -> _DatabricksPythonConnection:
     Returns:
         A `_DatabricksPythonConnection` presenting the ADBC DBAPI surface.
     """
-    # The connector ships no type stubs; suppressions are concentrated on this
-    # single lazy import + call, the only place the connector is touched directly.
+    # This lazy import and the call below are the only places the connector is
+    # touched directly.
     from databricks import sql  # noqa: PLC0415
 
     with _translate_errors():

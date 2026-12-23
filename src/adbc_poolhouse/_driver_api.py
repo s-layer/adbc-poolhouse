@@ -1,11 +1,9 @@
 """
 ADBC driver manager facade.
 
-This module is the single location for all ``adbc_driver_manager`` type
-suppressions and for the Foundry NOT_FOUND catch-and-reraise logic.
-
-All ``cast()`` calls and type-checker suppressions touching ADBC types
-must live here. No other module may import ``adbc_driver_manager`` directly.
+This module holds the Foundry NOT_FOUND catch-and-reraise logic. No other
+module may import ``adbc_driver_manager`` directly; a module that needs one of
+its types for an annotation imports it from here under ``TYPE_CHECKING``.
 
 ``adbc_driver_manager`` is a runtime dependency (always installed as a
 transitive dep of any warehouse driver). Its top-level import here is
@@ -36,9 +34,6 @@ def create_adbc_connection(
 ) -> Connection:
     """
     Create an ADBC DBAPI connection.
-
-    All ``cast()`` and type-checker suppressions for the ADBC driver
-    manager are concentrated in this module.
 
     When ``dbapi_module`` is provided, the connection is created through that
     driver's own ``.dbapi.connect()`` instead of routing through

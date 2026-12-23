@@ -9,14 +9,15 @@ can be a type error instead of being silently accepted.
 The positive `assert_type(...)` calls below pin that a correctly-typed call
 returns the callable's exact return type; ty checks them (`uv run ty check`).
 
-The negative calls pass a `str` where the callable takes an `int`. basedpyright
-rejected them, and this fixture carried a required ignore on each so a signature
-regression would turn it red. ty 1.5 does not yet check positional arguments
-forwarded through a `TypeVarTuple`, so it accepts these calls and an ignore on
-them is reported unused: the negative half has no teeth under ty for now. When
-ty learns PEP 646 forwarding, add `# ty: ignore[invalid-argument-type]` back to
-the two `"not-an-int"` lines; `unused-ignore-comment` is an error project-wide,
-so the fixture then fails again if the signature regresses.
+The negative calls pass a `str` where the callable takes an `int`. They check
+nothing yet: ty 1.5 does not check positional arguments forwarded through a
+`TypeVarTuple`, so it accepts them, and an ignore on them would be reported
+unused.
+
+TODO: when ty checks PEP 646 forwarding, add
+`# ty: ignore[invalid-argument-type]` to the two `"not-an-int"` lines.
+`unused-ignore-comment` is an error project-wide, so the fixture then fails if
+the signature regresses.
 
 The module is anyio-free at import time: the real `offload` /
 `cancellable_offload` symbols are imported only under `TYPE_CHECKING`, so pytest
@@ -51,9 +52,8 @@ if TYPE_CHECKING:
         good = await offload(_takes_int, 7, limiter=limiter)
         assert_type(good, str)
 
-        # --- offload: NEGATIVE (the PKG-05 win) -------------------------------
-        # A `str` given where `_takes_int` expects an `int`. basedpyright rejected
-        # this; ty 1.5 does not check it yet (see the module docstring).
+        # --- offload: negative, unchecked by ty 1.5 (see the TODO above) --------
+        # A `str` given where `_takes_int` expects an `int`.
         bad = await offload(
             _takes_int,
             "not-an-int",

@@ -21,14 +21,25 @@ enforced:
 from __future__ import annotations
 
 import ast
+import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-from typing_extensions import override
+from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+# `typing.override` arrived in 3.12. On 3.11 only the type checker needs it, so the
+# run-time stand-in keeps this module stdlib-only.
+_F = TypeVar("_F")
+if sys.version_info >= (3, 12):
+    from typing import override
+elif TYPE_CHECKING:
+    from typing_extensions import override
+else:
+
+    def override(func: _F, /) -> _F:
+        return func
 
 
 @dataclass(frozen=True)

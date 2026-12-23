@@ -11,6 +11,8 @@ dependencies = [
     "pydantic-settings>=2.0.0",
     "sqlalchemy>=2.0.0",
     "adbc-driver-manager>=1.13.0",
+    # typing.override arrived in 3.12; the package imports it from here on 3.11.
+    "typing-extensions>=4.4",
 ]
 
 [project.optional-dependencies]

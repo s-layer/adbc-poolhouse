@@ -36,11 +36,11 @@ from adbc_poolhouse._tuning import check_pool_tuning
 if TYPE_CHECKING:
     import collections.abc
 
-    from adbc_driver_manager.dbapi import Connection
     from sqlalchemy.pool import ConnectionPoolEntry
 
     from adbc_poolhouse._backend import ConnectionBackend
     from adbc_poolhouse._base_config import WarehouseConfig
+    from adbc_poolhouse._driver_api import Connection
 
 
 _TUNING_DEFAULTS: dict[str, int | bool] = {
@@ -105,10 +105,11 @@ class _PoolhouseQueuePool(sqlalchemy.pool.QueuePool):
 
     _queue_class = _ClosableQueue
 
-    # Set by the factory that built the pool: the ADBC source connection that
-    # each checkout clones, or the backend that opens native connections.
-    _adbc_source: Connection
-    _native_backend: ConnectionBackend
+    # Set by the factory that built the pool, which sets exactly one: the ADBC
+    # source connection that each checkout clones, or the backend that opens
+    # native connections.
+    _adbc_source: Connection | None = None
+    _native_backend: ConnectionBackend | None = None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -557,19 +558,18 @@ def close_pool(pool: sqlalchemy.pool.QueuePool) -> None:
         close_pool(pool)
         ```
     """
-    if isinstance(pool, _PoolhouseQueuePool):
-        pool._close()  # noqa: SLF001
-        if pool._poolhouse_source_closed:  # noqa: SLF001
-            return
-    else:
+    if not isinstance(pool, _PoolhouseQueuePool):
+        # Not built by this package, so it has no source or backend of ours to close.
         pool.dispose()
-    native_backend = getattr(pool, "_native_backend", None)
-    if native_backend is not None:
-        native_backend.close()
-    else:
-        cast("_PoolhouseQueuePool", pool)._adbc_source.close()  # noqa: SLF001
-    if isinstance(pool, _PoolhouseQueuePool):
-        pool._poolhouse_source_closed = True  # noqa: SLF001
+        return
+    pool._close()  # noqa: SLF001
+    if pool._poolhouse_source_closed:  # noqa: SLF001
+        return
+    if pool._native_backend is not None:  # noqa: SLF001
+        pool._native_backend.close()  # noqa: SLF001
+    elif pool._adbc_source is not None:  # noqa: SLF001
+        pool._adbc_source.close()  # noqa: SLF001
+    pool._poolhouse_source_closed = True  # noqa: SLF001
 
 
 @overload
@@ -661,9 +661,9 @@ def managed_pool(
         recycle: Seconds before a connection is recycled. Config field, or 3600.
         pre_ping: Whether to ping connections before checkout. Config field, or False.
 
-    Yields:
-        A configured ``sqlalchemy.pool.QueuePool``. The pool is automatically
-        closed when the ``with`` block exits.
+    Returns:
+        A context manager that opens a configured ``sqlalchemy.pool.QueuePool``
+        on entry and closes it when the ``with`` block exits.
 
     Raises:
         TypeError: If none of ``config``, ``driver_path``, or ``dbapi_module``
@@ -716,19 +716,25 @@ def managed_pool(
 
 @contextlib.contextmanager
 def _managed_pool(
-    config: WarehouseConfig | None = None,
+    config: WarehouseConfig | None,
     *,
-    driver_path: str | None = None,
-    db_kwargs: dict[str, str] | None = None,
-    entrypoint: str | None = None,
-    dbapi_module: str | None = None,
-    pool_size: int | None = None,
-    max_overflow: int | None = None,
-    timeout: int | None = None,
-    recycle: int | None = None,
-    pre_ping: bool | None = None,
+    driver_path: str | None,
+    db_kwargs: dict[str, str] | None,
+    entrypoint: str | None,
+    dbapi_module: str | None,
+    pool_size: int | None,
+    max_overflow: int | None,
+    timeout: int | None,
+    recycle: int | None,
+    pre_ping: bool | None,
 ) -> collections.abc.Generator[sqlalchemy.pool.QueuePool, None, None]:
-    """Run `managed_pool`: the pool opens on entry and closes on exit."""
+    """
+    Run `managed_pool`: the pool opens on entry and closes on exit.
+
+    A separate function because ty rejects overloads over a decorated context
+    manager. Every parameter is required, so a new one that `managed_pool` forgets
+    to forward fails loudly instead of taking a default.
+    """
     pool = _create_pool_impl(
         config,
         driver_path,
