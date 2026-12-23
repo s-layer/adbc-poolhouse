@@ -54,8 +54,8 @@ class TestEdge21ArrowLifetime:
             assert duckdb_async_pool._pool.checkedout() == 0
             assert isinstance(tbl, pyarrow.Table)
             assert tbl.num_rows == 1
-            assert tbl.column("i")[0].as_py() == i
-            assert tbl.column("label")[0].as_py() == f"row-{i}"
+            assert tbl.column("i").to_pylist()[0] == i
+            assert tbl.column("label").to_pylist()[0] == f"row-{i}"
 
     @pytest.mark.anyio
     async def test_table_survives_pool_close(self, anyio_backend_name: str, tmp_path: Path) -> None:
@@ -72,4 +72,4 @@ class TestEdge21ArrowLifetime:
         await close_async_pool(pool)
         # Pool gone, connection gone --- the materialized table still reads.
         assert isinstance(tbl, pyarrow.Table)
-        assert tbl.column("v")[0].as_py() == 99
+        assert tbl.column("v").to_pylist()[0] == 99

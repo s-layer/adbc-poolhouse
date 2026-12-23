@@ -691,7 +691,7 @@ class TestDatabricksPythonConfig:
         """Invoking the M2M provider without databricks-sdk raises an error naming the extra."""
         # Force the SDK import to fail regardless of whether it is installed:
         # a None entry in sys.modules makes `import databricks.sdk.core` raise ImportError.
-        monkeypatch.setitem(sys.modules, "databricks.sdk.core", None)  # type: ignore[arg-type]
+        monkeypatch.setitem(sys.modules, "databricks.sdk.core", None)
         c = DatabricksPythonConfig(
             host="h.example.net",
             http_path="/p",
@@ -732,7 +732,7 @@ class TestDatabricksPythonConfig:
         monkeypatch.setenv("DATABRICKS_PYTHON_HOST", "envhost")
         monkeypatch.setenv("DATABRICKS_PYTHON_HTTP_PATH", "/env/path")
         monkeypatch.setenv("DATABRICKS_PYTHON_TOKEN", "env-token")  # pragma: allowlist secret
-        c = DatabricksPythonConfig()  # type: ignore[call-arg]
+        c = DatabricksPythonConfig()
         assert c.host == "envhost"
         assert c.http_path == "/env/path"
 

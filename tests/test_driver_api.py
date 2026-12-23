@@ -53,8 +53,8 @@ class TestDbApiModuleSignatureDispatch:
         )
         try:
             cursor = conn.cursor()
-            cursor.execute("SELECT 42")  # type: ignore[reportUnknownMemberType]
-            result: tuple[Any, ...] | None = cursor.fetchone()  # type: ignore[reportUnknownMemberType]
+            cursor.execute("SELECT 42")
+            result: tuple[Any, ...] | None = cursor.fetchone()
             assert result == (42,)
             cursor.close()
         finally:

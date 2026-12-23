@@ -48,7 +48,7 @@ from __future__ import annotations
 
 import functools
 import importlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import anyio
 import pytest
@@ -60,6 +60,8 @@ from tests._async_harness.stubs import BlockingStubConnection
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from sqlalchemy.pool import PoolProxiedConnection
 
     from adbc_poolhouse._async._pool import AsyncPool
 
@@ -82,7 +84,7 @@ _FLOOD = _BOUND * 4  # 32
 def _stub_conn_on(limiter: anyio.CapacityLimiter) -> tuple[AsyncConnection, BlockingStubConnection]:
     """Build a real `AsyncConnection` over a fresh blocking stub, sharing `limiter`."""
     stub_conn = BlockingStubConnection()
-    async_conn = AsyncConnection(stub_conn, limiter)  # type: ignore[arg-type]
+    async_conn = AsyncConnection(cast("PoolProxiedConnection", stub_conn), limiter)
     return async_conn, stub_conn
 
 
@@ -199,7 +201,7 @@ class TestCheckoutQueueNoDeadlock:
                     cur = conn.cursor()
                     await cur.execute(f"SELECT {i} AS n")
                     tbl = await cur.fetch_arrow_table()
-                    results.append(tbl.column("n")[0].as_py())
+                    results.append(cast("int", tbl.column("n").to_pylist()[0]))
             except sqlalchemy.exc.TimeoutError as exc:
                 errors.append(exc)
 
@@ -253,7 +255,7 @@ class TestLimiterSmokeFlood:
                 cur = conn.cursor()
                 await cur.execute(f"SELECT {i} AS n")
                 tbl = await cur.fetch_arrow_table()
-                assert tbl.column("n")[0].as_py() == i
+                assert tbl.column("n").to_pylist()[0] == i
 
         async with anyio.create_task_group() as tg:
             for i in range(_FLOOD):

@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
 from adbc_poolhouse._exceptions import ConfigurationError  # noqa: TC001
@@ -83,9 +84,11 @@ class DatabricksConfig(BaseWarehouseConfig):
             )
         return self
 
+    @override
     def _driver_path(self) -> str:
         return "databricks"
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert Databricks config fields to ADBC driver kwargs.

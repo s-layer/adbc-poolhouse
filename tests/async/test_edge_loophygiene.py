@@ -18,12 +18,16 @@ from __future__ import annotations
 import functools
 import importlib
 import threading
+from typing import TYPE_CHECKING, cast
 
 import anyio
 import pytest
 
 from adbc_poolhouse._async._connection import AsyncConnection
 from tests._async_harness.stubs import BlockingStubConnection
+
+if TYPE_CHECKING:
+    from sqlalchemy.pool import PoolProxiedConnection
 
 # `tests/async/` cannot be imported with a dotted path (`async` is a reserved
 # keyword), so the sibling helper module is loaded via importlib.
@@ -42,7 +46,7 @@ def _stub_conn() -> tuple[AsyncConnection, BlockingStubConnection]:
     """Build a real `AsyncConnection` over a fresh blocking stub."""
     limiter = anyio.CapacityLimiter(4)
     stub_conn = BlockingStubConnection()
-    async_conn = AsyncConnection(stub_conn, limiter)  # type: ignore[arg-type]
+    async_conn = AsyncConnection(cast("PoolProxiedConnection", stub_conn), limiter)
     return async_conn, stub_conn
 
 

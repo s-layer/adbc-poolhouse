@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any, cast, overload
 import sqlalchemy.pool
 from sqlalchemy import event
 from sqlalchemy.util import queue as sqla_queue
+from typing_extensions import override
 
 from adbc_poolhouse._driver_api import create_adbc_connection
 from adbc_poolhouse._exceptions import PoolClosedError
@@ -35,6 +36,7 @@ from adbc_poolhouse._tuning import check_pool_tuning
 if TYPE_CHECKING:
     import collections.abc
 
+    from adbc_driver_manager.dbapi import Connection
     from sqlalchemy.pool import ConnectionPoolEntry
 
     from adbc_poolhouse._backend import ConnectionBackend
@@ -68,11 +70,13 @@ class _ClosableQueue(sqla_queue.Queue[Any]):
             self.closed = True
             self.not_empty.notify_all()
 
+    @override
     def _empty(self) -> bool:
         # A closed queue never reads as empty, so `get` neither raises `Empty`
         # nor waits: it goes on to `_get`, which raises `PoolClosedError`.
         return not self.queue and not self.closed
 
+    @override
     def _get(self) -> Any:
         if not self.queue:
             raise PoolClosedError
@@ -100,6 +104,11 @@ class _PoolhouseQueuePool(sqlalchemy.pool.QueuePool):
     """
 
     _queue_class = _ClosableQueue
+
+    # Set by the factory that built the pool: the ADBC source connection that
+    # each checkout clones, or the backend that opens native connections.
+    _adbc_source: Connection
+    _native_backend: ConnectionBackend
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -144,16 +153,19 @@ class _PoolhouseQueuePool(sqlalchemy.pool.QueuePool):
         if first:
             self.logger.info("Pool closed. %s", self.status())
 
+    @override
     def dispose(self) -> None:
         if self._poolhouse_closed:
             return
         super().dispose()
 
+    @override
     def _do_get(self) -> ConnectionPoolEntry:
         if self._poolhouse_closed:
             raise PoolClosedError
         return super()._do_get()
 
+    @override
     def _create_connection(self) -> ConnectionPoolEntry:
         # A checkout that passed the closed check before `_close()` ran can reach
         # here with the pool closed. `QueuePool._do_get` undoes its overflow
@@ -162,6 +174,7 @@ class _PoolhouseQueuePool(sqlalchemy.pool.QueuePool):
             raise PoolClosedError
         return super()._create_connection()
 
+    @override
     def _do_return_conn(self, record: ConnectionPoolEntry) -> None:
         with self._poolhouse_close_lock:
             if not self._poolhouse_closed:
@@ -318,7 +331,7 @@ def _create_pool_impl(
     )
 
     pool = _PoolhouseQueuePool(
-        source.adbc_clone,  # type: ignore[arg-type]
+        source.adbc_clone,
         pool_size=pool_size,
         max_overflow=max_overflow,
         timeout=timeout,
@@ -326,7 +339,7 @@ def _create_pool_impl(
         pre_ping=pre_ping,
     )
 
-    pool._adbc_source = source  # type: ignore[attr-defined]
+    pool._adbc_source = source
 
     event.listen(pool, "reset", _release_arrow_allocators)
 
@@ -359,7 +372,7 @@ def _create_native_pool(
         pre_ping=pre_ping,
     )
 
-    pool._native_backend = backend  # type: ignore[attr-defined]
+    pool._native_backend = backend
 
     def _on_reset(dbapi_conn: object, connection_record: object, reset_state: object) -> None:
         # The reset event fires with dbapi_conn=None on invalidation paths (same
@@ -554,7 +567,7 @@ def close_pool(pool: sqlalchemy.pool.QueuePool) -> None:
     if native_backend is not None:
         native_backend.close()
     else:
-        pool._adbc_source.close()  # type: ignore[attr-defined]
+        cast("_PoolhouseQueuePool", pool)._adbc_source.close()  # noqa: SLF001
     if isinstance(pool, _PoolhouseQueuePool):
         pool._poolhouse_source_closed = True  # noqa: SLF001
 
@@ -598,7 +611,6 @@ def managed_pool(
 ) -> contextlib.AbstractContextManager[sqlalchemy.pool.QueuePool]: ...
 
 
-@contextlib.contextmanager
 def managed_pool(
     config: WarehouseConfig | None = None,
     *,
@@ -611,7 +623,7 @@ def managed_pool(
     timeout: int | None = None,
     recycle: int | None = None,
     pre_ping: bool | None = None,
-) -> collections.abc.Generator[sqlalchemy.pool.QueuePool, None, None]:
+) -> contextlib.AbstractContextManager[sqlalchemy.pool.QueuePool]:
     """
     Context manager that creates a pool and closes it on exit.
 
@@ -688,6 +700,35 @@ def managed_pool(
                 cursor.execute("SELECT 42")
         ```
     """
+    return _managed_pool(
+        config,
+        driver_path=driver_path,
+        db_kwargs=db_kwargs,
+        entrypoint=entrypoint,
+        dbapi_module=dbapi_module,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
+        timeout=timeout,
+        recycle=recycle,
+        pre_ping=pre_ping,
+    )
+
+
+@contextlib.contextmanager
+def _managed_pool(
+    config: WarehouseConfig | None = None,
+    *,
+    driver_path: str | None = None,
+    db_kwargs: dict[str, str] | None = None,
+    entrypoint: str | None = None,
+    dbapi_module: str | None = None,
+    pool_size: int | None = None,
+    max_overflow: int | None = None,
+    timeout: int | None = None,
+    recycle: int | None = None,
+    pre_ping: bool | None = None,
+) -> collections.abc.Generator[sqlalchemy.pool.QueuePool, None, None]:
+    """Run `managed_pool`: the pool opens on entry and closes on exit."""
     pool = _create_pool_impl(
         config,
         driver_path,

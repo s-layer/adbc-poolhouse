@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import trio.testing
@@ -47,6 +47,8 @@ from tests._async_harness.stubs import BlockingStubConnection
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterator
+
+    from sqlalchemy.pool import PoolProxiedConnection
 
     from adbc_poolhouse._async._pool import AsyncPool
 
@@ -218,7 +220,7 @@ async def snowflake_async_pool(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
     # the prior value (or removes ours) on teardown so it never leaks. Any real
     # value already set is kept by reading it back as the default.
     monkeypatch.setenv("SNOWFLAKE_ACCOUNT", os.environ.get("SNOWFLAKE_ACCOUNT", "replay-account"))
-    pool = create_async_pool(SnowflakeConfig())  # type: ignore[call-arg]
+    pool = create_async_pool(SnowflakeConfig())
     try:
         yield pool
     finally:
@@ -259,9 +261,9 @@ def make_stub_async_connection() -> Callable[[], tuple[AsyncConnection, Blocking
         limiter = anyio.CapacityLimiter(8)
         # AsyncConnection treats its first arg as the SQLAlchemy fairy and calls
         # .cursor()/.commit()/.rollback()/.close() on it; BlockingStubConnection
-        # exposes exactly that surface, so it slots in unchanged. The cast keeps
-        # basedpyright happy without affecting runtime behaviour.
-        async_conn = AsyncConnection(stub_conn, limiter)  # type: ignore[arg-type]
+        # exposes exactly that surface, so it slots in unchanged. The cast tells the
+        # type checker so without affecting runtime behaviour.
+        async_conn = AsyncConnection(cast("PoolProxiedConnection", stub_conn), limiter)
         return async_conn, stub_conn
 
     return _factory

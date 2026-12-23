@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import Field, SecretStr
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
 
@@ -57,9 +58,11 @@ class TrinoConfig(BaseWarehouseConfig):
     """Application identifier sent to Trino coordinator.
     Env: TRINO_SOURCE."""
 
+    @override
     def _driver_path(self) -> str:
         return "trino"
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert config to ADBC driver connection kwargs.

@@ -16,16 +16,20 @@ sync half only.
 from __future__ import annotations
 
 import threading
+from typing import TYPE_CHECKING
 
 from tests._async_harness.stubs import BlockingStubConnection, BlockingStubCursor
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
-def _run_blocked(target: object) -> tuple[threading.Thread, threading.Event]:
+
+def _run_blocked(target: Callable[[], object]) -> tuple[threading.Thread, threading.Event]:
     """Start `target` on a daemon thread and return it plus a done flag."""
     done = threading.Event()
 
     def _runner() -> None:
-        target()  # type: ignore[operator]
+        target()
         done.set()
 
     thread = threading.Thread(target=_runner, daemon=True)

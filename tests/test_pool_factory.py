@@ -2,7 +2,7 @@
 
 import importlib
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 import sqlalchemy.pool
@@ -17,6 +17,12 @@ from adbc_poolhouse import (
     managed_pool,
 )
 
+if TYPE_CHECKING:
+    from adbc_poolhouse._pool_factory import _PoolhouseQueuePool
+
+# Calls that break the signature on purpose, to test the run-time TypeError.
+_create_pool_unchecked = cast("Any", create_pool)
+
 
 class TestCreatePoolDuckDB:
     """POOL-01, POOL-02, POOL-03, TEST-01."""
@@ -29,7 +35,7 @@ class TestCreatePoolDuckDB:
             assert isinstance(pool, sqlalchemy.pool.QueuePool)
         finally:
             pool.dispose()
-            pool._adbc_source.close()  # type: ignore[attr-defined]
+            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
 
     def test_default_pool_settings(self, tmp_path: Path) -> None:
         """POOL-02: default pool settings are pool_size=5, max_overflow=3, timeout=30."""
@@ -41,7 +47,7 @@ class TestCreatePoolDuckDB:
             assert pool._timeout == 30
         finally:
             pool.dispose()
-            pool._adbc_source.close()  # type: ignore[attr-defined]
+            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
 
     def test_pool_size_override(self, tmp_path: Path) -> None:
         """POOL-03: create_pool kwargs override defaults."""
@@ -51,7 +57,7 @@ class TestCreatePoolDuckDB:
             assert pool.size() == 10
         finally:
             pool.dispose()
-            pool._adbc_source.close()  # type: ignore[attr-defined]
+            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
 
     def test_checkout_query_checkin_dispose(self, tmp_path: Path) -> None:
         """TEST-01: full lifecycle — checkout, query, checkin, dispose."""
@@ -68,7 +74,7 @@ class TestCreatePoolDuckDB:
             assert pool.checkedin() == 1
         finally:
             pool.dispose()
-            pool._adbc_source.close()  # type: ignore[attr-defined]
+            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
 
     @pytest.mark.optional_deps
     def test_sync_cursor_fetch_polars_returns_dataframe(self, tmp_path: Path) -> None:
@@ -95,7 +101,7 @@ class TestCreatePoolDuckDB:
             conn.close()
         finally:
             pool.dispose()
-            pool._adbc_source.close()  # type: ignore[attr-defined]
+            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
 
 
 class TestDuckDBInMemoryShared:
@@ -181,7 +187,7 @@ class TestConfigPoolTuning:
     @staticmethod
     def _close(pool: sqlalchemy.pool.QueuePool) -> None:
         pool.dispose()
-        pool._adbc_source.close()  # type: ignore[attr-defined]
+        cast("_PoolhouseQueuePool", pool)._adbc_source.close()
 
     def test_config_pool_size_forwarded(self, tmp_path: Path) -> None:
         """A config's pool_size/max_overflow reach the pool without an explicit kwarg."""
@@ -605,27 +611,27 @@ class TestRawCreatePoolErrors:
     def test_missing_args_raises_type_error(self) -> None:
         """create_pool() with no args raises TypeError."""
         with pytest.raises(TypeError, match="requires one of"):
-            create_pool()  # type: ignore[call-overload]
+            _create_pool_unchecked()
 
     def test_pool_tuning_only_raises_type_error(self) -> None:
-        """create_pool(pool_size=10) with only pool tuning raises TypeError."""
+        """_create_pool_unchecked(pool_size=10) with only pool tuning raises TypeError."""
         with pytest.raises(TypeError, match="requires one of"):
-            create_pool(pool_size=10)  # type: ignore[call-overload]
+            _create_pool_unchecked(pool_size=10)
 
     def test_mutual_exclusive_raises_type_error(self) -> None:
         """create_pool(driver_path=..., dbapi_module=...) raises TypeError."""
         with pytest.raises(TypeError, match="driver_path or dbapi_module, not both"):
-            create_pool(driver_path="x", dbapi_module="y", db_kwargs={})  # type: ignore[call-overload]
+            _create_pool_unchecked(driver_path="x", dbapi_module="y", db_kwargs={})
 
     def test_driver_path_without_db_kwargs_raises_type_error(self) -> None:
         """create_pool(driver_path=...) without db_kwargs raises TypeError."""
         with pytest.raises(TypeError, match="db_kwargs is required"):
-            create_pool(driver_path="x")  # type: ignore[call-overload]
+            _create_pool_unchecked(driver_path="x")
 
     def test_dbapi_module_without_db_kwargs_raises_type_error(self) -> None:
         """create_pool(dbapi_module=...) without db_kwargs raises TypeError."""
         with pytest.raises(TypeError, match="db_kwargs is required"):
-            create_pool(dbapi_module="m")  # type: ignore[call-overload]
+            _create_pool_unchecked(dbapi_module="m")
 
     @pytest.mark.parametrize(
         "raw_args",
@@ -636,12 +642,10 @@ class TestRawCreatePoolErrors:
             {"entrypoint": "e"},
         ],
     )
-    def test_config_with_raw_driver_args_raises_type_error(
-        self, raw_args: dict[str, object]
-    ) -> None:
+    def test_config_with_raw_driver_args_raises_type_error(self, raw_args: dict[str, Any]) -> None:
         """A config plus raw driver arguments is rejected, not silently half-ignored."""
         with pytest.raises(TypeError, match="config or raw driver arguments, not both"):
-            create_pool(DuckDBConfig(), **raw_args)  # type: ignore[call-overload]
+            create_pool(DuckDBConfig(), **raw_args)
 
 
 class TestSQLitePoolFactory:
@@ -681,7 +685,7 @@ class TestSQLitePoolFactory:
             conn.close()
         finally:
             pool.dispose()
-            pool._adbc_source.close()  # type: ignore[attr-defined]
+            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
 
     @pytest.mark.parametrize(
         ("kwargs", "match"),
@@ -725,7 +729,7 @@ class TestRawDuckDBIntegration:
 
     def test_raw_duckdb_driver_path_query(self, tmp_path: Path) -> None:
         """create_pool(driver_path=...) creates a working pool with real DuckDB."""
-        import adbc_driver_duckdb  # type: ignore[reportMissingTypeStubs]
+        import adbc_driver_duckdb
 
         pool = create_pool(
             driver_path=adbc_driver_duckdb.driver_path(),
@@ -743,7 +747,7 @@ class TestRawDuckDBIntegration:
             conn.close()
         finally:
             pool.dispose()
-            pool._adbc_source.close()  # type: ignore[attr-defined]
+            cast("_PoolhouseQueuePool", pool)._adbc_source.close()
 
 
 class TestPoolTuningRanges:
@@ -808,13 +812,13 @@ class TestPoolTuningRanges:
                 return {}
 
         with pytest.raises(ConfigurationError, match="timeout must be >= 0"):
-            create_pool(ProtocolConfig())  # pyright: ignore[reportArgumentType]
+            create_pool(ProtocolConfig())
 
     def test_argument_mix_is_reported_before_tuning(self, tmp_path: Path) -> None:
         """A config mixed with raw driver args raises TypeError, whatever the tuning."""
         cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
         with pytest.raises(TypeError, match="not both"):
-            create_pool(cfg, driver_path="x.so", max_overflow=-2)  # type: ignore[call-overload]
+            _create_pool_unchecked(cfg, driver_path="x.so", max_overflow=-2)
 
     def test_keyword_pair_with_no_connections_is_rejected(self, tmp_path: Path) -> None:
         """pool_size=0 with max_overflow=0 would time out on every checkout."""

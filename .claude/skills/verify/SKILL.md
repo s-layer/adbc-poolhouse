@@ -16,7 +16,7 @@ uv run mkdocs build --strict
 ```
 
 It passes when every command exits 0 and every printed `rc=` is 0. prek runs
-basedpyright, ruff and the format check but no tests, so pytest is a separate step. For
+ty, ruff and the format check but no tests, so pytest is a separate step. For
 a change to the async layer, run the async suite the way CI does: `ADBC_ASYNC_REPEAT=20
 uv run pytest tests/async`.
 

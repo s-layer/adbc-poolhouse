@@ -54,7 +54,7 @@ experimental and is not part of the constructible public API.
 """
 
 
-def main():
+def main() -> None:
     src = Path("src")
     nav = mkdocs_gen_files.Nav()
 

@@ -30,19 +30,12 @@ hand-encoded from the protobuf wire format --- see `_pb_bytes` / `_pb_any`.
 
 from __future__ import annotations
 
-# pyarrow.flight is an untyped C-extension surface (FlightServerBase and friends are
-# unexported / unknown-typed under basedpyright-strict). This whole module is Flight
-# glue over that surface, so the reportUnknown*/private-import noise is relaxed here
-# and nowhere else; the typed `serve_partitions` boundary keeps callers strict-clean.
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
-# pyright: reportUnknownParameterType=false, reportPrivateImportUsage=false
-# pyright: reportUntypedBaseClass=false, reportMissingParameterType=false
-# pyright: reportUnknownArgumentType=false
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import pyarrow as pa
 import pyarrow.flight as fl
+from typing_extensions import override
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
@@ -119,6 +112,7 @@ _CREATE_PREPARED_RESULT = _pb_any(
 class PartitionFlightServer(fl.FlightServerBase):
     """A Flight SQL server whose every query returns a fixed two-partition result."""
 
+    @override
     def get_flight_info(self, context: object, descriptor: fl.FlightDescriptor) -> fl.FlightInfo:
         """Route the driver's capability probe vs. its query to the right endpoints."""
         del context
@@ -130,6 +124,7 @@ class PartitionFlightServer(fl.FlightServerBase):
         endpoints = [fl.FlightEndpoint(ticket, []) for ticket in PARTITION_BATCHES]
         return fl.FlightInfo(RESULT_SCHEMA, descriptor, endpoints, -1, -1)
 
+    @override
     def do_get(self, context: object, ticket: fl.Ticket) -> fl.RecordBatchStream:
         """Stream the SqlInfo probe (empty) or one partition's rows."""
         del context
@@ -138,6 +133,7 @@ class PartitionFlightServer(fl.FlightServerBase):
         batch = PARTITION_BATCHES[ticket.ticket]
         return fl.RecordBatchStream(pa.Table.from_batches([batch]))
 
+    @override
     def do_action(self, context: object, action: fl.Action) -> Iterator[bytes]:
         """Answer CreatePreparedStatement with a handle; no-op every other action."""
         del context

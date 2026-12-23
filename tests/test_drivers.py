@@ -222,9 +222,9 @@ class TestFoundryDriverPath:
             pytest.param(MSSQLConfig(), id="mssql"),
         ],
     )
-    def test_foundry_dbapi_module_all_none(self, config: object) -> None:
+    def test_foundry_dbapi_module_all_none(self, config: WarehouseConfig) -> None:
         """All Foundry configs return None for _dbapi_module()."""
-        assert config._dbapi_module() is None  # type: ignore[union-attr]
+        assert config._dbapi_module() is None
 
 
 class TestCustomConfigContract:

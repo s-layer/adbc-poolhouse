@@ -246,8 +246,7 @@ def managed_async_pool(
 ) -> contextlib.AbstractAsyncContextManager[AsyncPool]: ...
 
 
-@contextlib.asynccontextmanager
-async def managed_async_pool(
+def managed_async_pool(
     config: WarehouseConfig | None = None,
     *,
     driver_path: str | None = None,
@@ -259,7 +258,7 @@ async def managed_async_pool(
     timeout: int | None = None,
     recycle: int | None = None,
     pre_ping: bool | None = None,
-) -> collections.abc.AsyncGenerator[AsyncPool, None]:
+) -> contextlib.AbstractAsyncContextManager[AsyncPool]:
     """
     Async context manager that creates an `AsyncPool` and closes it on exit.
 
@@ -326,6 +325,35 @@ async def managed_async_pool(
                 await cur.execute("SELECT 42")
         ```
     """
+    return _managed_async_pool(
+        config,
+        driver_path=driver_path,
+        db_kwargs=db_kwargs,
+        entrypoint=entrypoint,
+        dbapi_module=dbapi_module,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
+        timeout=timeout,
+        recycle=recycle,
+        pre_ping=pre_ping,
+    )
+
+
+@contextlib.asynccontextmanager
+async def _managed_async_pool(
+    config: WarehouseConfig | None = None,
+    *,
+    driver_path: str | None = None,
+    db_kwargs: dict[str, str] | None = None,
+    entrypoint: str | None = None,
+    dbapi_module: str | None = None,
+    pool_size: int | None = None,
+    max_overflow: int | None = None,
+    timeout: int | None = None,
+    recycle: int | None = None,
+    pre_ping: bool | None = None,
+) -> collections.abc.AsyncGenerator[AsyncPool, None]:
+    """Run `managed_async_pool`: the pool opens on entry and closes on exit."""
     _check_source_args(config, driver_path, db_kwargs, entrypoint, dbapi_module)
     r_pool_size, r_max_overflow, r_timeout, r_recycle, r_pre_ping = _resolve_tuning(
         config, pool_size, max_overflow, timeout, recycle, pre_ping

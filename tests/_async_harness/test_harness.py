@@ -318,7 +318,7 @@ def test_dual_parametrization(request: pytest.FixtureRequest) -> None:
     Every async self-test in this module is parametrized over both backend ids.
 
     Inspects the collected node ids (typed strings) rather than each item's
-    `callspec` (untyped under basedpyright strict): a backend-parametrized item's
+    `callspec` (untyped): a backend-parametrized item's
     id ends in `[asyncio]` or `[trio]`, so the set of suffixes across this
     module's async tests must equal both ids.
     """

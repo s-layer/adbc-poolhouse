@@ -315,7 +315,7 @@ def test_a_failure_mid_stream_translates(table: pa.Table, dbsql_exc: Any) -> Non
             raise error
         return real(size)
 
-    conn._cursor.fetchmany_arrow = _second_call_fails  # type: ignore[method-assign]  # noqa: SLF001
+    conn._cursor.fetchmany_arrow = _second_call_fails  # noqa: SLF001
     reader = _DatabricksPythonConnection(conn).cursor().fetch_record_batch()
 
     reader.read_next_batch()

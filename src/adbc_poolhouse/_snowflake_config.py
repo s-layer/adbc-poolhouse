@@ -8,6 +8,7 @@ from typing import Self
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
 
@@ -133,14 +134,17 @@ class SnowflakeConfig(BaseWarehouseConfig):
             )
         return self
 
+    @override
     def _driver_path(self) -> str:
         return self._resolve_driver_path("adbc_driver_snowflake")
 
+    @override
     def _dbapi_module(self) -> str | None:
         if importlib.util.find_spec("adbc_driver_snowflake") is not None:
             return "adbc_driver_snowflake.dbapi"
         return None
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert config to ADBC driver connection kwargs.

@@ -12,9 +12,8 @@ positional. This runtime-introspection test locks that shape, so a GREEN
 implementation that drops the `*` --- or moves a positional behind it --- fails
 here.
 
-The authoritative Protocol-coverage gate is basedpyright-strict over
-`_connection.py` (`.venv/bin/basedpyright
-src/adbc_poolhouse/_async/_connection.py`), which proves the `_SyncConnection`
+The authoritative Protocol-coverage gate is ty over `_connection.py`
+(`uv run ty check src/adbc_poolhouse/_async/_connection.py`), which proves the `_SyncConnection`
 structural Protocol carries the six methods; this file is the runtime companion a
 plain `pytest` run exercises.
 """

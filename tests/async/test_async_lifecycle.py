@@ -54,7 +54,7 @@ class TestHappyPath:
             tbl = await cur.fetch_arrow_table()
             assert isinstance(tbl, pyarrow.Table)
             assert tbl.num_rows == 1
-            assert tbl.column("answer")[0].as_py() == 42
+            assert tbl.column("answer").to_pylist()[0] == 42
         # __aexit__ checked the connection back in.
         assert duckdb_async_pool._pool.checkedout() == 0
 
@@ -70,7 +70,7 @@ class TestHappyPath:
                 cur = conn.cursor()
                 await cur.execute("SELECT 7 AS n")
                 tbl = await cur.fetch_arrow_table()
-                assert tbl.column("n")[0].as_py() == 7
+                assert tbl.column("n").to_pylist()[0] == 7
             assert pool._pool.checkedout() == 0
 
 
@@ -155,7 +155,7 @@ class TestSnowflakeCassetteLeg:
         # In replay mode real creds are absent; a dummy account satisfies the
         # validator and the cassette intercepts before any real connection.
         os.environ.setdefault("SNOWFLAKE_ACCOUNT", "replay-account")
-        pool = create_async_pool(SnowflakeConfig())  # type: ignore[call-arg]
+        pool = create_async_pool(SnowflakeConfig())
         try:
             async with await pool.connect() as conn:
                 cur = conn.cursor()
@@ -196,7 +196,7 @@ class TestDatabricksPythonCassetteLeg:
         monkeypatch.setenv("DATABRICKS_PYTHON_HOST", "replay-host")
         monkeypatch.setenv("DATABRICKS_PYTHON_HTTP_PATH", "/sql/1.0/warehouses/replay")
         monkeypatch.setenv("DATABRICKS_PYTHON_TOKEN", "replay-token")  # noqa: S105
-        pool = create_async_pool(DatabricksPythonConfig())  # type: ignore[call-arg]
+        pool = create_async_pool(DatabricksPythonConfig())
         try:
             async with await pool.connect() as conn:
                 cur = conn.cursor()

@@ -17,21 +17,22 @@ recreates it (not a row-level upsert).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 import pyarrow
 import pytest
 
 if TYPE_CHECKING:
+    from adbc_poolhouse._async._cursor import AsyncCursor
     from adbc_poolhouse._async._pool import AsyncPool
 
 
-async def _count(cursor: object, table_name: str) -> int:
+async def _count(cursor: AsyncCursor, table_name: str) -> int:
     """Return `count(*)` for a table via the async cursor (test helper)."""
-    await cursor.execute(f"SELECT count(*) FROM {table_name}")  # type: ignore[attr-defined]
-    row = await cursor.fetchone()  # type: ignore[attr-defined]
+    await cursor.execute(f"SELECT count(*) FROM {table_name}")
+    row = cast("tuple[Any, ...] | None", await cursor.fetchone())
     assert row is not None
-    return int(row[0])  # type: ignore[index]  # _SyncCursor.fetchone returns object
+    return int(row[0])
 
 
 class TestIngest02Modes:

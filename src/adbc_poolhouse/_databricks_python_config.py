@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Self
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._adapters._databricks_python import DatabricksPythonBackend
 from adbc_poolhouse._base_config import BaseWarehouseConfig
@@ -130,9 +131,11 @@ class DatabricksPythonConfig(BaseWarehouseConfig):
             )
         return self
 
+    @override
     def _driver_path(self) -> str | None:
         return None
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Not applicable: this config uses the native connector, not ADBC.
@@ -221,6 +224,7 @@ class DatabricksPythonConfig(BaseWarehouseConfig):
 
         return _provider
 
+    @override
     def _make_backend(self) -> ConnectionBackend:
         """Return a `DatabricksPythonBackend` carrying this config's connect kwargs."""
         return DatabricksPythonBackend(self.to_connect_kwargs())

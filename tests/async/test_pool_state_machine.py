@@ -70,6 +70,7 @@ from hypothesis.stateful import (
     run_state_machine_as_test,
 )
 from sqlalchemy import event
+from typing_extensions import override
 
 from adbc_poolhouse import DuckDBConfig, PoolClosedError, create_async_pool
 
@@ -339,7 +340,7 @@ class PoolMachine(RuleBasedStateMachine):
         # goes back to the queue empty and reconnects on its next checkout.)
         idle: Iterable[ConnectionPoolEntry] = cast("Any", sync_pool)._pool.queue
         if self.closed:
-            assert not idle, "a closed pool kept an idle connection"
+            assert not list(idle), "a closed pool kept an idle connection"
         accounted: list[object] = [conn._fairy.dbapi_connection for conn in self.held]  # noqa: SLF001
         accounted += [r.dbapi_connection for r in idle if r.dbapi_connection is not None]
         open_conns = [c for c in self.dbapi_connections if not c._closed]  # noqa: SLF001
@@ -349,6 +350,7 @@ class PoolMachine(RuleBasedStateMachine):
         assert self.pool._limiter.borrowed_tokens == 0  # noqa: SLF001
         assert self.pool._checkout_limiter.borrowed_tokens == 0  # noqa: SLF001
 
+    @override
     def teardown(self) -> None:
         try:
             if self.pool is not None:

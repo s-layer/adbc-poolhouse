@@ -142,8 +142,8 @@ class TestReadPathMatrix:
             assert table.num_rows == 1
             # Values, not casing: Snowflake yields N == Decimal("1"), DuckDB int 1,
             # both == 1; column access is case-insensitive (see `_col`).
-            assert _col(table, "n")[0].as_py() == 1
-            assert _col(table, "s")[0].as_py() == "hello"
+            assert _col(table, "n").to_pylist()[0] == 1
+            assert _col(table, "s").to_pylist()[0] == "hello"
         # __aexit__ checked the connection back in on both backends.
         assert pool._pool.checkedout() == 0
 

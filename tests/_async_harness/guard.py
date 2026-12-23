@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from typing_extensions import override
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -64,6 +66,7 @@ class _BaseVisitor(ast.NodeVisitor):
 class _GuardVisitor(_BaseVisitor):
     """Collects [`Finding`][tests._async_harness.guard.Finding]s for one file."""
 
+    @override
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         """Flag `import asyncio` and `import asyncio.<sub>`."""
         for alias in node.names:
@@ -78,6 +81,7 @@ class _GuardVisitor(_BaseVisitor):
                 )
         self.generic_visit(node)
 
+    @override
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:  # noqa: N802
         """Flag `from asyncio import ...` and `from asyncio.<sub> import ...`."""
         module = node.module or ""
@@ -92,6 +96,7 @@ class _GuardVisitor(_BaseVisitor):
             )
         self.generic_visit(node)
 
+    @override
     def visit_Attribute(self, node: ast.Attribute) -> None:  # noqa: N802
         """Flag `asyncio.CancelledError` attribute access (EDGE-28, D-25-06)."""
         if (
@@ -110,6 +115,7 @@ class _GuardVisitor(_BaseVisitor):
             )
         self.generic_visit(node)
 
+    @override
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         """Flag `to_thread.run_sync(...)` calls lacking a `limiter=` keyword."""
         if self._is_to_thread_run_sync(node.func):
@@ -275,6 +281,7 @@ def _is_pytest_mark(decorator: ast.expr, mark: str) -> bool:
 class _TestHygieneVisitor(_BaseVisitor):
     """Collects EDGE-27 / D-27-01 test-hygiene findings for one async test file."""
 
+    @override
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         """Flag `import asyncio` / `import asyncio.<sub>` in a test module."""
         for alias in node.names:
@@ -290,6 +297,7 @@ class _TestHygieneVisitor(_BaseVisitor):
                 )
         self.generic_visit(node)
 
+    @override
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:  # noqa: N802
         """Flag `from asyncio import ...` in a test module."""
         module = node.module or ""
@@ -305,11 +313,13 @@ class _TestHygieneVisitor(_BaseVisitor):
             )
         self.generic_visit(node)
 
+    @override
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:  # noqa: N802
         """Flag a `@pytest.mark.asyncio` decorator on a sync test function."""
         self._check_decorators(node)
         self.generic_visit(node)
 
+    @override
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:  # noqa: N802
         """Flag `@pytest.mark.asyncio` and missing `@pytest.mark.anyio` on async tests."""
         self._check_decorators(node)
@@ -345,6 +355,7 @@ class _TestHygieneVisitor(_BaseVisitor):
 class _PositiveSleepVisitor(_BaseVisitor):
     """Collects EDGE-30 findings for positive-duration `sleep(...)` literals in one file."""
 
+    @override
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         """Flag `sleep(<positive literal>)`; allow `sleep(0)` and non-literal args."""
         if self._is_sleep_call(node.func) and node.args:
