@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from dotenv import dotenv_values
@@ -21,6 +22,11 @@ from adbc_poolhouse import (
     close_pool,
     create_pool,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from sqlalchemy.pool import QueuePool
 
 _dotenv_path = Path(__file__).parent.parent.parent / ".env"
 _dotenv_values: dict[str, str] = (
@@ -56,22 +62,22 @@ def _ensure_databricks_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def snowflake_pool(monkeypatch: pytest.MonkeyPatch):
+def snowflake_pool(monkeypatch: pytest.MonkeyPatch) -> Iterator[QueuePool]:
     """Snowflake pool — function-scoped so each test gets its own cassette path."""
     _restore_dotenv(monkeypatch)
     _ensure_snowflake_env(monkeypatch)
-    config = SnowflakeConfig()  # type: ignore[call-arg]  # reads SNOWFLAKE_* env vars
+    config = SnowflakeConfig()  # reads SNOWFLAKE_* env vars
     pool = create_pool(config)
     yield pool
     close_pool(pool)
 
 
 @pytest.fixture
-def databricks_pool(monkeypatch: pytest.MonkeyPatch):
+def databricks_pool(monkeypatch: pytest.MonkeyPatch) -> Iterator[QueuePool]:
     """Databricks pool — function-scoped so each test gets its own cassette path."""
     _restore_dotenv(monkeypatch)
     _ensure_databricks_env(monkeypatch)
-    config = DatabricksConfig()  # type: ignore[call-arg]  # reads DATABRICKS_* env vars
+    config = DatabricksConfig()  # reads DATABRICKS_* env vars
     pool = create_pool(config)
     yield pool
     close_pool(pool)
@@ -92,11 +98,11 @@ def _ensure_databricks_python_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def databricks_python_pool(monkeypatch: pytest.MonkeyPatch):
+def databricks_python_pool(monkeypatch: pytest.MonkeyPatch) -> Iterator[QueuePool]:
     """Databricks Python-connector pool — function-scoped for a per-test cassette path."""
     _restore_dotenv(monkeypatch)
     _ensure_databricks_python_env(monkeypatch)
-    config = DatabricksPythonConfig()  # type: ignore[call-arg]  # reads DATABRICKS_PYTHON_* env vars
+    config = DatabricksPythonConfig()  # reads DATABRICKS_PYTHON_* env vars
     pool = create_pool(config)
     yield pool
     close_pool(pool)

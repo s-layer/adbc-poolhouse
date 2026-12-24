@@ -7,6 +7,7 @@ from typing import Self
 
 from pydantic import SecretStr, model_validator
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
 from adbc_poolhouse._exceptions import ConfigurationError  # noqa: TC001
@@ -90,14 +91,17 @@ class QuackConfig(BaseWarehouseConfig):
             raise ConfigurationError("QuackConfig requires either 'uri' or 'host'. Got neither.")
         return self
 
+    @override
     def _driver_path(self) -> str:
         return self._resolve_driver_path("adbc_driver_quack")
 
+    @override
     def _dbapi_module(self) -> str | None:
         if importlib.util.find_spec("adbc_driver_quack") is not None:
             return "adbc_driver_quack.dbapi"
         return None
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert config to ADBC driver connection kwargs.

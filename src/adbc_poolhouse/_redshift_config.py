@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import SecretStr  # noqa: TC002
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
 from adbc_poolhouse._url import libpq_style_url
@@ -68,9 +69,11 @@ class RedshiftConfig(BaseWarehouseConfig):
     sslmode: str | None = None
     """SSL mode (e.g. 'require', 'verify-full'). Env: REDSHIFT_SSLMODE."""
 
+    @override
     def _driver_path(self) -> str:
         return "redshift"
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert Redshift config fields to ADBC driver kwargs.

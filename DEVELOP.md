@@ -30,8 +30,8 @@ prek run --all-files  # Runs typecheck, lint, format, test
 Or run individually:
 
 ```bash
-# Type checking (strict mode)
-uv run basedpyright
+# Type checking
+uv run ty check
 
 # Linting
 uv run ruff check
@@ -52,8 +52,8 @@ uv run pytest --cov=src/adbc_poolhouse --cov-report=term
 
 ### Quality Gate Details
 
-- **basedpyright**: Strict type checking mode enabled. Tests may access private members (_private).
-- **ruff check**: Linting rules (E, F, W, I, UP, B, SIM, TCH, D)
+- **ty**: Type checking, with extra rules on and warnings treated as errors. ruff's `ANN` rules cover the unannotated parameters ty doesn't report.
+- **ruff check**: Linting rules (E, F, W, I, UP, B, SIM, TCH, D, ANN)
 - **ruff format**: Code formatting with 100-char line length
 - **pytest**: Test suite with coverage tracking
 
@@ -75,8 +75,8 @@ def function():
 ```
 
 ### Type Annotations
-- Strict mode enabled - all code must be type-safe
-- Avoid `# type: ignore` comments; prefer pyproject.toml-level exemptions
+- ty runs with warnings as errors and extra rules on; ruff's `ANN` rules catch unannotated parameters
+- Fix types rather than suppress findings. Where no type hint can say it, write `# ty: ignore[rule] -- reason`; a pyproject.toml-level exemption is the last resort
 - Use `TYPE_CHECKING` blocks to avoid circular imports when needed
 
 ### Import Sorting
@@ -259,10 +259,10 @@ When hooks are installed (`prek install`), they run automatically before each co
 
 ### Type checking in IDE
 
-If your IDE shows type errors but `basedpyright` passes:
+If your IDE shows type errors but `ty check` passes:
 
 1. Ensure your IDE uses Python 3.11+
-2. Check that your IDE is using basedpyright, not mypy or pylance
+2. Check that your IDE is using the ty language server, not mypy or pylance
 3. Verify venv is activated properly
 
 ### Slow builds
@@ -317,6 +317,6 @@ dbc uninstall clickhouse
 
 Refer to official documentation:
 - [uv](https://docs.astral.sh/uv/)
-- [basedpyright](https://github.com/detachhead/basedpyright)
+- [ty](https://docs.astral.sh/ty/)
 - [ruff](https://docs.astral.sh/ruff/)
 - [pytest](https://docs.pytest.org/)

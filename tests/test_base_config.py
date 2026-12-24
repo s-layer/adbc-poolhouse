@@ -44,7 +44,7 @@ class TestBaseWarehouseConfig:
     def test_cannot_instantiate_abstract(self) -> None:
         """BaseWarehouseConfig cannot be instantiated directly (ABC enforcement)."""
         with pytest.raises(TypeError, match="abstract method"):
-            BaseWarehouseConfig()  # type: ignore[abstract]
+            BaseWarehouseConfig()  # ty: ignore[abstract-class-instantiation] -- the test checks this raises
 
     def test_abstract_methods(self) -> None:
         """BaseWarehouseConfig declares to_adbc_kwargs as abstract."""
@@ -135,7 +135,7 @@ def test_pool_tuning_loads_from_own_env_prefix_only(
 
     def pool_size_errors() -> list[object]:
         try:
-            config_cls()  # pyright: ignore[reportCallIssue]
+            config_cls()
         except ValidationError as exc:
             return [e for e in exc.errors() if e["loc"] == ("pool_size",)]
         return []

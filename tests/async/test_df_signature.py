@@ -4,7 +4,7 @@ Async DataFrame signature contract (DF-01/DF-02).
 `AsyncCursor.fetch_df` / `fetch_polars` take only `self`, unlike `adbc_ingest`,
 which forwards a payload. This runtime-introspection test pins that with
 `inspect.signature`, so an implementation that adds a parameter fails here.
-basedpyright-strict over `_cursor.py` checks that the `_SyncCursor` Protocol
+ty over `_cursor.py` checks that the `_SyncCursor` Protocol
 carries both methods.
 """
 

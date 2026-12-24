@@ -18,7 +18,7 @@ exactly what later code must do.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 import anyio
 import anyio.from_thread
@@ -117,7 +117,7 @@ async def run_blocking(
         # only once the worker is genuinely inside the block (D-CF-01).
         anyio.from_thread.run_sync(entered.set)
 
-    stub = stub_call.__self__  # type: ignore[attr-defined]
+    stub = cast("Any", stub_call).__self__
 
     def _worker() -> object:
         # Register this worker thread's entry hook from INSIDE the offload so

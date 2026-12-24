@@ -20,6 +20,7 @@ here. The two flavours carry `pandas` / `polars` in their names for `-k` selecti
 from __future__ import annotations
 
 import importlib
+from typing import TYPE_CHECKING, cast
 
 import anyio
 import pytest
@@ -27,6 +28,9 @@ import pytest
 from adbc_poolhouse import PoolhouseError
 from adbc_poolhouse._async._connection import AsyncConnection
 from tests._async_harness.stubs import BlockingStubConnection
+
+if TYPE_CHECKING:
+    from sqlalchemy.pool import PoolProxiedConnection
 
 # `tests/async/` cannot be imported with a dotted path (`async` is a reserved
 # keyword), so the sibling helper module is loaded via importlib.
@@ -54,7 +58,7 @@ class TestDf03MissingDependencyPropagates:
         del anyio_backend_name
         limiter = anyio.CapacityLimiter(4)
         stub_conn = BlockingStubConnection()
-        async_conn = AsyncConnection(stub_conn, limiter)  # type: ignore[arg-type]
+        async_conn = AsyncConnection(cast("PoolProxiedConnection", stub_conn), limiter)
         cur = async_conn.cursor()
         stub = stub_conn.cursors[-1]
         stub._fetch_df_raises = ModuleNotFoundError(  # noqa: SLF001
@@ -96,7 +100,7 @@ class TestDf03MissingDependencyPropagates:
         del anyio_backend_name
         limiter = anyio.CapacityLimiter(4)
         stub_conn = BlockingStubConnection()
-        async_conn = AsyncConnection(stub_conn, limiter)  # type: ignore[arg-type]
+        async_conn = AsyncConnection(cast("PoolProxiedConnection", stub_conn), limiter)
         cur = async_conn.cursor()
         stub = stub_conn.cursors[-1]
         stub._fetch_polars_raises = ModuleNotFoundError(  # noqa: SLF001

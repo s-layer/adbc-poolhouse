@@ -1,11 +1,9 @@
 """
 ADBC driver manager facade.
 
-This module is the single location for all ``adbc_driver_manager`` type
-suppressions and for the Foundry NOT_FOUND catch-and-reraise logic.
-
-All ``cast()`` calls and ``# type: ignore`` suppressions touching ADBC types
-must live here. No other module may import ``adbc_driver_manager`` directly.
+This module holds the Foundry NOT_FOUND catch-and-reraise logic. No other
+module may import ``adbc_driver_manager`` directly; a module that needs one of
+its types for an annotation imports it from here under ``TYPE_CHECKING``.
 
 ``adbc_driver_manager`` is a runtime dependency (always installed as a
 transitive dep of any warehouse driver). Its top-level import here is
@@ -36,9 +34,6 @@ def create_adbc_connection(
 ) -> Connection:
     """
     Create an ADBC DBAPI connection.
-
-    All ``cast()`` and ``# type: ignore`` suppressions for the ADBC driver
-    manager are concentrated in this module.
 
     When ``dbapi_module`` is provided, the connection is created through that
     driver's own ``.dbapi.connect()`` instead of routing through
@@ -98,7 +93,7 @@ def create_adbc_connection(
         # db_kwargs=user_dict) path where _pool_factory forwards by reference).
         kwargs = dict(kwargs)
         mod = importlib.import_module(dbapi_module)
-        sig = inspect.signature(mod.connect)  # type: ignore[reportUnknownMemberType]
+        sig = inspect.signature(mod.connect)
         params = sig.parameters
         if "db_kwargs" in params:
             uri_param = params.get("uri")
@@ -111,46 +106,42 @@ def create_adbc_connection(
                 uri_val = kwargs.pop("uri")
                 if uri_param.kind is inspect.Parameter.KEYWORD_ONLY:
                     # `def connect(*, uri, db_kwargs=None)` — pass uri by name.
-                    conn = mod.connect(uri=uri_val, db_kwargs=kwargs)  # type: ignore[no-any-return]
+                    conn = mod.connect(uri=uri_val, db_kwargs=kwargs)
                 else:
                     # POSITIONAL_ONLY / POSITIONAL_OR_KEYWORD (Quack, Postgres, FlightSQL).
-                    conn = mod.connect(uri_val, db_kwargs=kwargs)  # type: ignore[no-any-return]
+                    conn = mod.connect(uri_val, db_kwargs=kwargs)
             else:
                 # Family A (Snowflake / BigQuery): uri optional or absent — driver
                 # picks `uri` out of db_kwargs itself if it cares.
-                conn = mod.connect(db_kwargs=kwargs)  # type: ignore[no-any-return]
+                conn = mod.connect(db_kwargs=kwargs)
         else:
             # Family B (DuckDB / SQLite): no db_kwargs parameter.
-            conn = mod.connect(**kwargs)  # type: ignore[no-any-return]
-        return conn  # type: ignore[return-value]
+            conn = mod.connect(**kwargs)
+        return conn
 
     try:
-        # All ADBC type suppressions are concentrated here.
         # connect() accepts (driver, uri, entrypoint, db_kwargs, conn_kwargs, autocommit).
         # We pass driver_path as driver=; using keyword form is required so that
         # pytest-adbc-replay's monkeypatched connect() (which accepts **kwargs only)
         # can still pass through to the real connect for non-cassette tests.
-        # dict[str, str] is assignable to dict[str, str | Path]; the ignore
-        # suppresses basedpyright's overload-resolution complaint on driver_path.
-        conn = adbc_driver_manager.dbapi.connect(  # type: ignore[call-overload]
-            driver=driver_path,  # type: ignore[arg-type]
-            entrypoint=entrypoint,  # type: ignore[arg-type]
-            db_kwargs=kwargs,  # type: ignore[arg-type]
+        conn = adbc_driver_manager.dbapi.connect(
+            driver=driver_path,
+            entrypoint=entrypoint,
+            db_kwargs=kwargs,
         )
-    except adbc_driver_manager.Error as exc:  # type: ignore[attr-defined]
+    except adbc_driver_manager.Error as exc:
         # adbc_driver_manager.Error is the PEP-249 base; all status-carrying
         # exceptions (ProgrammingError, DatabaseError, etc.) inherit from it.
         # A loaded driver can also report NOT_FOUND (a missing catalog or
         # database), so only the driver manager's own load failure counts.
         # The status code is the same for both; the manager marks its own
         # errors with a "[Driver Manager]" prefix and sets no other field.
-        if (
-            getattr(exc, "status_code", None) == adbc_driver_manager.AdbcStatusCode.NOT_FOUND  # type: ignore[attr-defined]
-            and "[Driver Manager]" in str(exc)
-        ):
+        if getattr(
+            exc, "status_code", None
+        ) == adbc_driver_manager.AdbcStatusCode.NOT_FOUND and "[Driver Manager]" in str(exc):
             raise ImportError(
                 f"ADBC driver '{driver_path}' not found. See: https://docs.adbc-drivers.org/"
             ) from exc
         raise  # re-raise other ADBC status errors raw
 
-    return conn  # type: ignore[return-value]
+    return conn

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import SecretStr  # noqa: TC002
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
 
@@ -64,9 +65,11 @@ class MSSQLConfig(BaseWarehouseConfig):
     'ActiveDirectoryServicePrincipal', 'ActiveDirectoryInteractive'.
     Env: MSSQL_FEDAUTH."""
 
+    @override
     def _driver_path(self) -> str:
         return "mssql"
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert config to ADBC driver connection kwargs.

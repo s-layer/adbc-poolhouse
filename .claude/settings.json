@@ -9,7 +9,7 @@
       "Bash(.venv/bin/python:*)",
       "Bash(.venv/bin/mkdocs:*)",
       "Bash(.venv/bin/pytest:*)",
-      "Bash(.venv/bin/basedpyright:*)"
+      "Bash(.venv/bin/ty:*)"
     ]
   }
 }

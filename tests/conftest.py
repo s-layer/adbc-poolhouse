@@ -20,7 +20,7 @@ from tests._configs import ENV_PREFIXES
 
 
 @pytest.fixture(autouse=True)
-def _clear_warehouse_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
+def _clear_warehouse_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Remove all warehouse-prefixed env vars before each test.
 

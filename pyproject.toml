@@ -11,6 +11,8 @@ dependencies = [
     "pydantic-settings>=2.0.0",
     "sqlalchemy>=2.0.0",
     "adbc-driver-manager>=1.13.0",
+    # Imported for typing_extensions.override on every Python version (typing.override is 3.12+).
+    "typing-extensions>=4.4",
 ]
 
 [project.optional-dependencies]
@@ -49,13 +51,12 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "adbc-poolhouse[all]",
-    "basedpyright>=1.38.0",
     "coverage[toml]",
     "ipython>=9.10.0",
     "pdbpp>=0.12.0.post1",
     "pyarrow>=23.0.1",
     # pyarrow 25+ wheels ship no type information (24 had a placeholder stub
-    # that typed every attribute as Any), so strict basedpyright needs stubs.
+    # that typed every attribute as Any), so the type checker needs stubs.
     "pyarrow-stubs>=20.0.0.20260819",
     "pandas>=2.0",
     "pandas-stubs>=2.0",
@@ -70,6 +71,7 @@ dev = [
     "pytest-repeat",
     "pytest-timeout",
     "hypothesis>=6.100",
+    "ty>=1.5.0",
 ]
 docs = [
     "mkdocs>=1.6.0",
@@ -100,16 +102,30 @@ markers = [
     "optional_deps: needs pandas, polars or the Databricks connector, which the sync-suite CI jobs do not install (they deselect it)",
 ]
 
-[tool.pyright]
-pythonVersion = "3.11"
-typeCheckingMode = "strict"
+[tool.ty.environment]
+# The oldest Python this project supports, so newer APIs don't type-check clean.
+python-version = "3.11"
+
+[tool.ty.src]
 include = ["src", "tests"]
-reportPrivateUsage = false
-# venvPath/venv let any Pyright-family checker (basedpyright in CI, and an
-# editor/agent-launched vanilla pyright that does not otherwise know the
-# interpreter) resolve imports against the project .venv.
-venvPath = "."
-venv = ".venv"
+
+[tool.ty.terminal]
+# Warnings fail the run too, so there is no quiet list to miss.
+error-on-warning = true
+
+# ty's default rules, plus these. All but unused-ignore-comment are off by default.
+[tool.ty.rules]
+missing-override-decorator = "error"
+missing-type-argument = "error"
+non-exhaustive-match = "error"
+possibly-missing-attribute = "error"
+possibly-missing-import = "error"
+possibly-unresolved-reference = "error"
+redundant-condition-strict = "error"
+dynamic-function-decorator-return = "error"
+unsound-yield = "error"
+unsupported-dynamic-base = "error"
+unused-ignore-comment = "error"
 
 [tool.ruff]
 target-version = "py311"
@@ -117,8 +133,9 @@ line-length = 100
 src = ["src"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "TCH", "D"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "TCH", "D", "ANN"]
 ignore = [
+    "ANN401",  # allow an explicit Any
     "D1",    # don't require docstrings everywhere
     "D202",  # allow blank line after docstring (common in tests)
     "D203",  # conflicts with D211 (no blank line before class docstring)

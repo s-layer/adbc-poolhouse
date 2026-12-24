@@ -6,6 +6,7 @@ from typing import Any, Self, cast
 
 from pydantic import model_validator
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig, DatabasePath
 from adbc_poolhouse._exceptions import ConfigurationError
@@ -60,6 +61,7 @@ class SQLiteConfig(BaseWarehouseConfig):
     Env: SQLITE_MAX_OVERFLOW.
     """
 
+    @override
     def _adbc_entrypoint(self) -> str | None:
         """
         Return the ADBC entry-point symbol for the SQLite driver.
@@ -72,9 +74,11 @@ class SQLiteConfig(BaseWarehouseConfig):
         # dlsym symbol-not-found; "AdbcDriverSqliteInit" resolves correctly.
         return "AdbcDriverSqliteInit"
 
+    @override
     def _driver_path(self) -> str:
         return self._resolve_driver_path("adbc_driver_sqlite")
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert config to ADBC driver connection kwargs.

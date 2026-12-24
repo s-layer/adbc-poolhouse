@@ -16,7 +16,7 @@ contracts against the real DuckDB driver:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 import pyarrow
 import pytest
@@ -47,17 +47,17 @@ class TestIngest01RoundTrip:
             assert created == 3
 
             await cursor.execute("SELECT count(*) FROM people")
-            row = await cursor.fetchone()
+            row = cast("tuple[Any, ...] | None", await cursor.fetchone())
             assert row is not None
-            assert row[0] == 3  # type: ignore[index]  # _SyncCursor.fetchone returns object
+            assert row[0] == 3
 
             appended = await cursor.adbc_ingest("people", table, mode="append")
             assert appended == 3
 
             await cursor.execute("SELECT count(*) FROM people")
-            row = await cursor.fetchone()
+            row = cast("tuple[Any, ...] | None", await cursor.fetchone())
             assert row is not None
-            assert row[0] == 6  # type: ignore[index]  # _SyncCursor.fetchone returns object
+            assert row[0] == 6
 
 
 class TestIngest03DataPassThrough:
@@ -85,9 +85,9 @@ class TestIngest03DataPassThrough:
             assert batch_rows == 3
 
             await cursor.execute("SELECT id FROM from_table ORDER BY id")
-            table_ids = [r[0] for r in await cursor.fetchall()]  # type: ignore[index]  # rows are object
+            table_ids = [r[0] for r in cast("list[tuple[Any, ...]]", await cursor.fetchall())]
             assert table_ids == [10, 20]
 
             await cursor.execute("SELECT id FROM from_batch ORDER BY id")
-            batch_ids = [r[0] for r in await cursor.fetchall()]  # type: ignore[index]  # rows are object
+            batch_ids = [r[0] for r in cast("list[tuple[Any, ...]]", await cursor.fetchall())]
             assert batch_ids == [30, 40, 50]

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import functools
 import importlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import anyio
 import pytest
@@ -37,7 +37,11 @@ from adbc_poolhouse._async._connection import AsyncConnection
 from tests._async_harness.stubs import BlockingStubConnection
 
 if TYPE_CHECKING:
+    from anyio.abc import TaskGroup
+    from sqlalchemy.pool import PoolProxiedConnection
+
     from adbc_poolhouse._async._pool import AsyncPool
+    from tests._async_harness.stubs import BlockingStubCursor
 
 # `tests/async/` cannot be imported with a dotted path (`async` is a reserved
 # keyword), so the sibling helper module is loaded via importlib.
@@ -54,7 +58,7 @@ _ACCOUNTING_LOOPS = 50
 def _stub_conn_on(limiter: anyio.CapacityLimiter) -> tuple[AsyncConnection, BlockingStubConnection]:
     """Build a real `AsyncConnection` over a fresh blocking stub, sharing `limiter`."""
     stub_conn = BlockingStubConnection()
-    async_conn = AsyncConnection(stub_conn, limiter)  # type: ignore[arg-type]
+    async_conn = AsyncConnection(cast("PoolProxiedConnection", stub_conn), limiter)
     return async_conn, stub_conn
 
 
@@ -229,9 +233,11 @@ class TestEdge09bOneTokenInvalidate:
                 async with anyio.create_task_group() as tg:
                     tg.start_soon(functools.partial(cur.execute, "SELECT 1"))
 
-                    async def _gate_then_cancel(sc: object = stub_cur, group: object = tg) -> None:
-                        await await_inside(lambda: sc.execute_call_count == 1)  # type: ignore[attr-defined]
-                        group.cancel_scope.cancel()  # type: ignore[attr-defined]
+                    async def _gate_then_cancel(
+                        sc: BlockingStubCursor = stub_cur, group: TaskGroup = tg
+                    ) -> None:
+                        await await_inside(lambda: sc.execute_call_count == 1)
+                        group.cancel_scope.cancel()
 
                     tg.start_soon(_gate_then_cancel)
             assert watchdog[0] is False, "WR-03 watchdog tripped: 1-token invalidate deadlocked"
@@ -264,7 +270,7 @@ class TestEdge11NoSelfDeadlock:
                 # construction because no token is retained between calls.
                 await cur.execute("SELECT 2 AS b")
                 tbl = await cur.fetch_arrow_table()
-                assert tbl.column("b")[0].as_py() == 2
+                assert tbl.column("b").to_pylist()[0] == 2
         assert duckdb_async_pool._limiter.borrowed_tokens == 0
 
 

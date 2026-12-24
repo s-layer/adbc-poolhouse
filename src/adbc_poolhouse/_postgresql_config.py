@@ -6,6 +6,7 @@ import importlib.util
 
 from pydantic import SecretStr  # noqa: TC002
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
 from adbc_poolhouse._url import libpq_style_url
@@ -58,14 +59,17 @@ class PostgreSQLConfig(BaseWarehouseConfig):
     """Use PostgreSQL COPY protocol for bulk query execution (driver default:
     True). Disable if COPY triggers permission errors. Env: POSTGRESQL_USE_COPY."""
 
+    @override
     def _driver_path(self) -> str:
         return self._resolve_driver_path("adbc_driver_postgresql")
 
+    @override
     def _dbapi_module(self) -> str | None:
         if importlib.util.find_spec("adbc_driver_postgresql") is not None:
             return "adbc_driver_postgresql.dbapi"
         return None
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert PostgreSQL config fields to ADBC driver kwargs.

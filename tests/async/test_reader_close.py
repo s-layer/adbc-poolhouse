@@ -49,7 +49,7 @@ class TestStream03CloseOnContextExit:
             # The reader lock is cleared on close, so a fresh execute succeeds.
             await cur.execute("SELECT 2 AS n")
             tbl = await cur.fetch_arrow_table()
-            assert tbl.column("n")[0].as_py() == 2
+            assert tbl.column("n").to_pylist()[0] == 2
 
     @pytest.mark.anyio
     async def test_schema_is_synchronous_property(self, duckdb_async_pool: AsyncPool) -> None:
@@ -106,7 +106,7 @@ class TestEdge20ShieldedCleanupChains:
 
         # Patch the close of the reader WE hold (reader._reader), not a fresh reader,
         # so the shielded-close-raises path is actually exercised (EDGE-20).
-        reader._reader.close = _raising_close  # type: ignore[method-assign]
+        reader._reader.close = _raising_close  # ty: ignore[invalid-assignment] -- patched on purpose
 
         surfaced: BaseException | None = None
         try:

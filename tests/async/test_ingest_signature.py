@@ -7,8 +7,8 @@ Phase 30's public `AsyncCursor.adbc_ingest` surfaces `mode`, `catalog_name`,
 call-site shape with `inspect.signature`, so a GREEN implementation that forgets
 the `*` (or moves a positional behind it) fails here.
 
-The authoritative Protocol-coverage gate is basedpyright-strict over `_cursor.py`
-(`.venv/bin/basedpyright src/adbc_poolhouse/_async/_cursor.py`) --- it proves the
+The authoritative Protocol-coverage gate is ty over `_cursor.py`
+(`uv run ty check src/adbc_poolhouse/_async/_cursor.py`) --- it proves the
 `_SyncCursor` structural Protocol carries `adbc_ingest` and the
 `BlockingStubCursor` satisfies it; this file is the runtime companion that a plain
 `pytest` run exercises.

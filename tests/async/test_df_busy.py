@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import functools
 import importlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import anyio
 import pytest
@@ -32,6 +32,8 @@ from adbc_poolhouse._async._connection import AsyncConnection
 from tests._async_harness.stubs import BlockingStubConnection
 
 if TYPE_CHECKING:
+    from sqlalchemy.pool import PoolProxiedConnection
+
     from adbc_poolhouse._async._cursor import AsyncCursor
 
 # `tests/async/` cannot be imported with a dotted path (`async` is a reserved
@@ -61,7 +63,7 @@ class TestDf03BusyGuardParity:
         del anyio_backend_name
         limiter = anyio.CapacityLimiter(4)
         stub_conn = BlockingStubConnection()
-        async_conn = AsyncConnection(stub_conn, limiter)  # type: ignore[arg-type]
+        async_conn = AsyncConnection(cast("PoolProxiedConnection", stub_conn), limiter)
         first_cur = async_conn.cursor()
         second_cur = async_conn.cursor()  # a SECOND cursor on the same connection
         busy_raised = False
@@ -95,7 +97,7 @@ class TestDf03BusyGuardParity:
         del anyio_backend_name
         limiter = anyio.CapacityLimiter(4)
         stub_conn = BlockingStubConnection()
-        async_conn = AsyncConnection(stub_conn, limiter)  # type: ignore[arg-type]
+        async_conn = AsyncConnection(cast("PoolProxiedConnection", stub_conn), limiter)
         first_cur = async_conn.cursor()
         second_cur = async_conn.cursor()
         busy_raised = False

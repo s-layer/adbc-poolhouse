@@ -473,7 +473,7 @@ class TestEdgeCancelDepthRealDriver:
                 cur = conn.cursor()
                 await cur.execute("SELECT 1 AS n")  # op FINISHES (not aborted)
                 tbl = await cur.fetch_arrow_table()
-                assert tbl.column("n")[0].as_py() == 1
+                assert tbl.column("n").to_pylist()[0] == 1
                 await cur.close()  # the cursor is checked back in (shielded close)
                 scope.cancel()  # cancel as the connection is about to check in
             # the connection's shielded __aexit__ ran here despite the cancellation

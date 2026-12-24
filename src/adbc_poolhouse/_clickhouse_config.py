@@ -6,6 +6,7 @@ from typing import Self
 
 from pydantic import SecretStr, model_validator
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
 from adbc_poolhouse._exceptions import ConfigurationError  # noqa: TC001
@@ -66,9 +67,11 @@ class ClickHouseConfig(BaseWarehouseConfig):
     database: str | None = None
     """ClickHouse database name. Optional. Env: CLICKHOUSE_DATABASE."""
 
+    @override
     def _driver_path(self) -> str:
         return "clickhouse"
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert config to ADBC driver connection kwargs.

@@ -6,6 +6,7 @@ import importlib.util
 
 from pydantic import SecretStr  # noqa: TC002
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig
 
@@ -79,14 +80,17 @@ class FlightSQLConfig(BaseWarehouseConfig):
     """Enable gRPC cookie middleware (required by some servers for session
     management). Env: FLIGHTSQL_WITH_COOKIE_MIDDLEWARE."""
 
+    @override
     def _driver_path(self) -> str:
         return self._resolve_driver_path("adbc_driver_flightsql")
 
+    @override
     def _dbapi_module(self) -> str | None:
         if importlib.util.find_spec("adbc_driver_flightsql") is not None:
             return "adbc_driver_flightsql.dbapi"
         return None
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert config to ADBC driver connection kwargs.

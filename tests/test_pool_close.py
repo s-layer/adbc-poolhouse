@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from sqlalchemy import event
+from typing_extensions import override
 
 from adbc_poolhouse import (
     DuckDBConfig,
@@ -271,6 +272,7 @@ class _FailingCloseBackend(_StatelessBackend):
         super().__init__()
         self.close_calls = 0
 
+    @override
     def close(self) -> None:
         self.close_calls += 1
         if self.close_calls == 1:

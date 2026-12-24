@@ -143,7 +143,7 @@ class TestStream06OwnPullsExempt:
             await reader.close()  # NOW the lock clears
             await cur.execute("SELECT 7 AS n")  # accepted
             tbl = await cur.fetch_arrow_table()
-            assert tbl.column("n")[0].as_py() == 7
+            assert tbl.column("n").to_pylist()[0] == 7
 
 
 class TestStream06ConcurrentPullsRejected:

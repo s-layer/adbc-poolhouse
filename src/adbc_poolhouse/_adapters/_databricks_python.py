@@ -83,7 +83,7 @@ def _translate_errors() -> Generator[None]:
         # original propagates rather than an ImportError replacing it.
         try:
             from databricks.sql import (
-                exc as dbsql_exc,  # type: ignore[reportMissingTypeStubs]  # noqa: PLC0415
+                exc as dbsql_exc,  # noqa: PLC0415
             )
         except ImportError:
             dbsql_exc = None
@@ -408,12 +408,12 @@ def connect(**kwargs: Any) -> _DatabricksPythonConnection:
     Returns:
         A `_DatabricksPythonConnection` presenting the ADBC DBAPI surface.
     """
-    # The connector ships no type stubs; suppressions are concentrated on this
-    # single lazy import + call, the only place the connector is touched directly.
-    from databricks import sql  # type: ignore[reportMissingTypeStubs]  # noqa: PLC0415
+    # This lazy import and the call below are the only places the connector is
+    # touched directly.
+    from databricks import sql  # noqa: PLC0415
 
     with _translate_errors():
-        return _DatabricksPythonConnection(sql.connect(**kwargs))  # type: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        return _DatabricksPythonConnection(sql.connect(**kwargs))
 
 
 class DatabricksPythonBackend:

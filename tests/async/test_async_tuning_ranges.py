@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import anyio
 import pytest
@@ -76,12 +76,10 @@ class TestAsyncPoolTuningRanges:
         """The async factories raise the same TypeError as the sync ones for a mix."""
         cfg = DuckDBConfig(database=str(tmp_path / "test.db"))
         with pytest.raises(TypeError, match="not both"):
-            create_async_pool(cfg, driver_path="x.so", max_overflow=-1)  # type: ignore[call-overload]
+            cast("Any", create_async_pool)(cfg, driver_path="x.so", max_overflow=-1)
 
         async def main() -> None:
-            async with managed_async_pool(  # type: ignore[call-overload]
-                cfg, driver_path="x.so", max_overflow=-1
-            ):
+            async with cast("Any", managed_async_pool)(cfg, driver_path="x.so", max_overflow=-1):
                 pass
 
         with pytest.raises(TypeError, match="not both"):

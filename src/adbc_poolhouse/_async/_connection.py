@@ -79,8 +79,8 @@ class _SyncConnection(Protocol):
     the dbapi module is resolved dynamically by the sync core, so there is no single
     class to import. Any object exposing this surface (the ADBC dbapi `Connection`,
     or a test stub) satisfies it. `AsyncConnection` casts its SQLAlchemy fairy to
-    this Protocol so each offloaded metadata call stays arity-checked under
-    basedpyright.
+    this Protocol so each offloaded metadata call stays arity-checked by the
+    type checker.
     """
 
     def adbc_get_info(self) -> dict[str | int, Any]: ...

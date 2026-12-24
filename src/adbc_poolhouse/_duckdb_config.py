@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pydantic_settings import SettingsConfigDict
+from typing_extensions import override
 
 from adbc_poolhouse._base_config import BaseWarehouseConfig, DatabasePath
 
@@ -42,13 +43,16 @@ class DuckDBConfig(BaseWarehouseConfig):
     read_only: bool = False
     """Open the database in read-only mode. Env: DUCKDB_READ_ONLY."""
 
+    @override
     def _adbc_entrypoint(self) -> str | None:
         return "duckdb_adbc_init"
 
+    @override
     def _driver_path(self) -> str:
         # adbc_driver_duckdb uses driver_path() (no underscore prefix)
         return self._resolve_driver_path("adbc_driver_duckdb", method_name="driver_path")
 
+    @override
     def to_adbc_kwargs(self) -> dict[str, str]:
         """
         Convert config to ADBC driver connection kwargs.
